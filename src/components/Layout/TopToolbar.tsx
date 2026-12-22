@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRightLeft,
+  BookOpen,
   ChevronDown,
   ChevronUp,
   ClipboardList,
@@ -425,6 +426,20 @@ export const TopToolbar: React.FC = () => {
             className="p-1.5 rounded hover:bg-cad-hover text-slate-300"
           >
             {theme === 'dark' ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
+          </button>
+          <button
+            onClick={() => {
+              if (window.leowireAPI?.openSOP) {
+                void window.leowireAPI.openSOP();
+              } else {
+                window.open('./docs/sop/index.html', '_blank');
+              }
+            }}
+            title="User Manual / SOP (F1)"
+            className="flex items-center gap-1 px-1.5 py-1 rounded hover:bg-cad-hover text-[11px] text-slate-300"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-blue-400" />
+            <span className="hidden xl:inline">Help / SOP</span>
           </button>
           <button
             onClick={() => setAboutOpen(true)}

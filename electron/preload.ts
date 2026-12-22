@@ -23,6 +23,7 @@ export interface LeoWireAPI {
   isWindowMaximized: () => Promise<boolean>;
   selectFolder: () => Promise<string | null>;
   getDefaultWorkingDir: () => Promise<string>;
+  openSOP: () => Promise<boolean>;
   onCloseRequested: (cb: () => void) => () => void;
   confirmClose: () => void;
 }
@@ -38,6 +39,7 @@ const api: LeoWireAPI = {
   isWindowMaximized: () => ipcRenderer.invoke('window:isMaximized'),
   selectFolder: () => ipcRenderer.invoke('dialog:selectFolder'),
   getDefaultWorkingDir: () => ipcRenderer.invoke('app:getDefaultWorkingDir'),
+  openSOP: () => ipcRenderer.invoke('sop:open'),
   onCloseRequested: (cb) => {
     const handler = () => cb();
     ipcRenderer.on('app:requestClose', handler);

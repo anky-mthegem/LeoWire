@@ -80,7 +80,17 @@ export function App() {
         return;
       }
 
-      if (e.key === 'F3' || (mod && e.shiftKey && e.key.toLowerCase() === 'p')) {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        if (window.leowireAPI?.openSOP) {
+          void window.leowireAPI.openSOP();
+        } else {
+          window.open('./docs/sop/index.html', '_blank');
+        }
+        return;
+      }
+
+      if (e.key === 'F3' || (mod && e.shiftKey && e.key.toLowerCase() === 'p') || (mod && e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         setCommandPaletteOpen(true);
         return;
@@ -108,7 +118,17 @@ export function App() {
         return;
       }
 
-      if (e.key === 'F3' || (mod && e.shiftKey && e.key.toLowerCase() === 'p')) {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        if (window.leowireAPI?.openSOP) {
+          void window.leowireAPI.openSOP();
+        } else {
+          window.open('./docs/sop/index.html', '_blank');
+        }
+        return;
+      }
+
+      if (e.key === 'F3' || (mod && e.shiftKey && e.key.toLowerCase() === 'p') || (mod && e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         setCommandPaletteOpen(true);
         return;
@@ -176,7 +196,17 @@ export function App() {
         return;
       }
 
-      if (e.key === 'F3' || (mod && e.shiftKey && e.key.toLowerCase() === 'p')) {
+      if (e.key === 'F1') {
+        e.preventDefault();
+        if (window.leowireAPI?.openSOP) {
+          void window.leowireAPI.openSOP();
+        } else {
+          window.open('./docs/sop/index.html', '_blank');
+        }
+        return;
+      }
+
+      if (e.key === 'F3' || (mod && e.shiftKey && e.key.toLowerCase() === 'p') || (mod && e.key.toLowerCase() === 'k')) {
         e.preventDefault();
         setCommandPaletteOpen(true);
         return;

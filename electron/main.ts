@@ -1,12 +1,21 @@
-import { app, BrowserWindow, ipcMain, dialog, Menu } from 'electron';
+import { app, BrowserWindow, ipcMain, dialog, Menu, shell } from 'electron';
 import path from 'path';
 import fs from 'fs/promises';
+import { pathToFileURL } from 'url';
 
 let mainWindow: BrowserWindow | null = null;
 let allowClose = false;
 const approvedSavePaths = new Set<string>();
 const MAX_PROJECT_BYTES = 25 * 1024 * 1024;
 const MAX_EXPORT_BYTES = 50 * 1024 * 1024;
+
+function resolveSopPath(): string {
+  return path.join(
+    app.isPackaged ? process.resourcesPath : app.getAppPath(),
+    app.isPackaged ? 'sop' : 'docs/sop',
+    'index.html'
+  );
+}
 
 function createWindow() {
   allowClose = false;
@@ -43,6 +52,13 @@ function createWindow() {
     {
       label: 'Help',
       submenu: [
+        {
+          label: 'User Manual (SOP)',
+          accelerator: 'F1',
+          click: () => {
+            void shell.openExternal(pathToFileURL(resolveSopPath()).toString());
+          },
+        },
         {
           label: 'About LeoWire',
           click: () => {
@@ -146,6 +162,12 @@ function resolveDefaultDialogPath(
 }
 
 ipcMain.handle('app:getDefaultWorkingDir', () => getDefaultWorkingDir());
+
+ipcMain.handle('sop:open', async () => {
+  const p = resolveSopPath();
+  await shell.openExternal(pathToFileURL(p).toString());
+  return true;
+});
 
 ipcMain.handle('file:openProject', async () => {
   if (!mainWindow) return null;

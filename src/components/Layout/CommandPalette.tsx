@@ -65,6 +65,19 @@ export const CommandPalette: React.FC = () => {
       { id: 'exp-pdf', label: 'Export: Multi-Page PDF', category: 'Export', action: () => exportProjectToPDF(project) },
       { id: 'exp-bom', label: 'Export: Bill of Materials (.xlsx)', category: 'Export', action: () => exportBOMToXLSX(project) },
       { id: 'exp-wire', label: 'Export: Wire List (.csv)', category: 'Export', action: () => exportWireListToCSV(project) },
+      {
+        id: 'help-sop',
+        label: 'Help: User Manual (SOP)',
+        category: 'Help',
+        shortcut: 'F1',
+        action: () => {
+          if (window.leowireAPI?.openSOP) {
+            void window.leowireAPI.openSOP();
+          } else {
+            window.open('./docs/sop/index.html', '_blank');
+          }
+        },
+      },
     ];
     if (activePage) {
       list.push(

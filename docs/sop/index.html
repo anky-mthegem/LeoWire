@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeoWire User Manual &amp; Standard Operating Procedure (SOP)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>LeoWire User Manual</span>
+      <span class="brand-badge">SOP v1.1.0</span>
+    </div>
+    <div class="topbar-controls">
+      <div class="search-wrap">
+        <input
+          id="sop-search"
+          class="search-input"
+          type="search"
+          placeholder="Search manual (e.g. DIN rail, DXF, F1, .leowire)..."
+          aria-label="Search manual"
+        />
+      </div>
+      <span id="search-count" class="search-count"></span>
+      <button id="theme-toggle" class="btn" type="button">Dark Mode</button>
+    </div>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar" aria-label="Table of Contents">
+      <div class="sidebar-title">Contents</div>
+      <ul class="toc-list">
+        <li><a class="toc-link active" href="#sec-1">1. Getting Started &amp; Portable Build</a></li>
+        <li><a class="toc-link" href="#sec-2">2. Creating &amp; Managing Projects</a></li>
+        <li><a class="toc-link" href="#sec-3">3. Working with Schematic Pages</a></li>
+        <li><a class="toc-link" href="#sec-4">4. Placing Symbols &amp; Drawing Wires</a></li>
+        <li><a class="toc-link" href="#sec-5">5. Parts, Macros &amp; Custom Devices</a></li>
+        <li><a class="toc-link" href="#sec-6">6. Checking Errors &amp; Live Reports</a></li>
+        <li><a class="toc-link" href="#sec-7">7. 2D Panel Builder</a></li>
+        <li><a class="toc-link" href="#sec-8">8. Exports &amp; Deliverables</a></li>
+        <li><a class="toc-link" href="#sec-9">9. Productivity &amp; Shortcuts</a></li>
+        <li><a class="toc-link" href="#sec-10">10. Troubleshooting &amp; FAQ</a></li>
+      </ul>
+    </aside>
+
+    <main class="main">
+      <div class="hero">
+        <h1>LeoWire — Standard Operating Procedure &amp; User Manual</h1>
+        <p>
+          Complete offline reference for electrical schematic design, IEC/NFPA project setup,
+          custom parts &amp; DXF import, ERC diagnostics, 2D panel layout, and manufacturing exports.
+          Collaboration by Aman and Mangesh.
+        </p>
+      </div>
+
+      <!-- Section 1 -->
+      <section id="sec-1" class="section-card">
+        <h2>1. Getting Started &amp; Running the Portable Build</h2>
+        <p>
+          LeoWire ships as a self-contained portable Windows application
+          (<code>Portable/v1.1.0/LeoWire_v1.1.0_20261222.exe</code>, naming pattern
+          <code>LeoWire_v&lt;rev&gt;_&lt;yyyymmdd&gt;.exe</code>). It runs with standard user
+          permissions (<code>asInvoker</code>) and requires <strong>no administrator rights, no installer, and no Node.js</strong>.
+        </p>
+
+        <ol class="steps">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Copy &amp; Launch:</strong> Place <code>LeoWire_v1.1.0_20261222.exe</code> in a
+              writable folder (such as <code>Documents\LeoWire</code> or a USB drive) and double-click it.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Bypass Windows SmartScreen (first run only):</strong> If Windows Defender
+              SmartScreen appears, click <strong>More info</strong> and then <strong>Run anyway</strong>.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Automatic Working Directory:</strong> LeoWire automatically creates a
+              <code>working directory</code> folder right next to the <code>.exe</code> for your
+              <code>.leowire</code> projects, exports, and templates.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">4</span>
+            <div>
+              <strong>5-Minute Quick-Start Checklist:</strong> On the Home Screen, click
+              <strong>Open Sample Project</strong> to explore the 3-Phase DOL Starter, press
+              <kbd>W</kbd> to draw a wire, switch to <strong>Panel 2D</strong> to inspect the
+              <code>+CAB1</code> backplate, and press <kbd>F1</kbd> anytime to reopen this manual.
+            </div>
+          </li>
+        </ol>
+
+        <div class="callout tip">
+          <strong>Tip:</strong> Switch between Dark Mode and the soft MS Word-style Light Mode anytime
+          using the Sun/Moon icon in the top-right title bar or in the <strong>View</strong> ribbon tab.
+        </div>
+
+        <figure class="screenshot-figure">
+          <img src="assets/01-main-workspace.png" alt="LeoWire Main Workspace" />
+          <figcaption>Figure 1: LeoWire main workspace with Ribbon, Page Navigator, Schematic Canvas, and Right Utility Dock.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 2 -->
+      <section id="sec-2" class="section-card">
+        <h2>2. Creating &amp; Managing Projects</h2>
+        <p>
+          LeoWire launches on the <strong>Home Screen</strong> with no active project open, allowing
+          you to create a new project, open an existing <code>.leowire</code> file, or load the
+          built-in 3-Phase DOL Starter sample.
+        </p>
+
+        <h3>2-Stage EPLAN-Style Project Creation</h3>
+        <ol class="steps">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Stage 1 — Create Project:</strong> Click <strong>Create New Project</strong>
+              on the Home Screen (or <strong>File → New Project</strong>). Enter the
+              <strong>Project Name</strong>, verify the <strong>Storage Location</strong> (defaults to
+              <code>working directory</code>, or click <strong>Browse</strong>), pick a template
+              (<code>IEC_tpl001</code>, <code>NFPA_tpl001</code>, or <code>Empty_IEC_tpl</code>),
+              and set Creation Date &amp; Creator.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Stage 2 — Project Properties (4 Tabs):</strong> Saving Stage 1 automatically
+              opens the 4-tab <strong>Project Properties</strong> dialog:
+              <em>1. Properties</em> (Customer, Manufacturer, Sign-offs, Voltage, Standards),
+              <em>2. Structure (IEC 81346)</em> (<code>=</code>, <code>+</code>, <code>==</code>, <code>++</code>),
+              <em>3. Data / Settings</em> (Metric/Imperial, Plot Frame, Cross-Ref format), and
+              <em>4. Revision</em> (Revision history &amp; approval state).
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Edit Anytime &amp; Save-Before-Close:</strong> Click the Project Name in the
+              top title bar (or <strong>File → Project Info</strong>) to edit any Stage 1 or Stage 2
+              field later. Press <kbd>Ctrl</kbd>+<kbd>S</kbd> to save; closing with unsaved changes
+              prompts <strong>Save &amp; Exit / Don't Save / Cancel</strong>.
+            </div>
+          </li>
+        </ol>
+
+        <figure class="screenshot-figure">
+          <img src="assets/02-new-project-modal.png" alt="Stage 1 Create Project Modal" />
+          <figcaption>Figure 2: Stage 1 Create Project dialog with template preview and working directory selection.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 3 -->
+      <section id="sec-3" class="section-card">
+        <h2>3. Working with Schematic Pages</h2>
+        <p>
+          Pages are organized using IEC 81346 designations (e.g., <code>=A1+CAB1/1</code>).
+          Use the left <strong>Page Navigator</strong> or the document tabs above the canvas to
+          switch pages rapidly.
+        </p>
+
+        <ol class="steps">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Add, Rename &amp; Renumber:</strong> Click <strong>+</strong> in the Page Tabs
+              bar or <strong>Insert → Add Page</strong>. Double-click or use the edit action in the
+              Page Navigator to rename a page, change its <code>=Function</code> / <code>+Location</code>,
+              or renumber/reorder pages cleanly.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Lock Pages:</strong> Toggle the lock icon on a page to prevent accidental edits
+              on approved sheets.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Share Single Pages (.leopage):</strong> Export any schematic page as a
+              <code>.leopage</code> file from the Page Navigator and import it into another project
+              via <strong>Insert → .leopage</strong> or <strong>File → Import</strong>.
+            </div>
+          </li>
+        </ol>
+
+        <figure class="screenshot-figure">
+          <img src="assets/03-page-navigator.png" alt="Page Navigator Panel" />
+          <figcaption>Figure 3: Left Page Navigator showing IEC 81346 page designations and page management controls.</figcaption>
+        </figure>
+
+        <figure class="screenshot-figure">
+          <img src="assets/04-schematic-dol-starter.png" alt="DOL Starter Schematic" />
+          <figcaption>Figure 4: 3-Phase DOL Starter schematic sheet with title block and zone grid.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 4 -->
+      <section id="sec-4" class="section-card">
+        <h2>4. Placing Symbols &amp; Drawing Wires</h2>
+        <p>
+          LeoWire includes <strong>202 IEC &amp; Special Connection Symbols</strong> across 14
+          categories on a <code>20px</code> snap grid.
+        </p>
+
+        <ol class="steps">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Place Symbols:</strong> Open the <strong>Symbols</strong> tab in the Right
+              Utility Dock, filter by category or search, and click or drag a symbol onto the canvas.
+              Press <kbd>R</kbd> or <kbd>Space</kbd> to rotate 90°. Use the <strong>Insert → Special &amp; Routing</strong>
+              ribbon group for quick L-Corners, T-Nodes, Crossings, Potential Points, and Black/PLC Boxes.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Draw Orthogonal Wires (<kbd>W</kbd>):</strong> Press <kbd>W</kbd> (or click
+              <strong>Wire</strong> in the Home ribbon), click a pin or canvas point, and click
+              destination points. Right-click or press <kbd>Esc</kbd> to finish. Placing a 2-pin
+              device directly onto an existing wire automatically splits and connects it!
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Drag Wire Segments &amp; Crossover Jump Arcs:</strong> Select a wire with
+              <kbd>V</kbd> and drag any segment midpoint handle to reroute orthogonally (end segments
+              automatically insert clean jog stubs). Non-connected crossing wires automatically render
+              a <strong>semicircle jump-over arc</strong>.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">4</span>
+            <div>
+              <strong>Edit Component Properties:</strong> Click any symbol or wire to inspect and edit
+              its Device Tag (<code>-K1</code>), Function Text, Part Number, Pin Designations, Wire
+              Number, Color, and Gauge in the <strong>Props</strong> tab.
+            </div>
+          </li>
+        </ol>
+
+        <figure class="screenshot-figure">
+          <img src="assets/05-symbol-library-dock.png" alt="Symbol Library Dock" />
+          <figcaption>Figure 5: Right Utility Dock — Symbols tab with 14 categories and SVG previews.</figcaption>
+        </figure>
+        <figure class="screenshot-figure">
+          <img src="assets/06-orthogonal-wire-routing.png" alt="Orthogonal Wire Routing" />
+          <figcaption>Figure 6: Orthogonal wire routing and automatic wire crossover jump arcs.</figcaption>
+        </figure>
+        <figure class="screenshot-figure">
+          <img src="assets/07-properties-inspector.png" alt="Properties Inspector" />
+          <figcaption>Figure 7: Props inspector showing Device Tag, Part Number, and Pin Designations.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 5 -->
+      <section id="sec-5" class="section-card">
+        <h2>5. Parts Database, Macros &amp; Custom Devices</h2>
+        <p>
+          The <strong>Parts</strong> tab stores both standard catalog parts (such as the
+          <strong>Siemens S7-1200 CPU 1214C</strong> multi-function PLC) and user-created parts.
+          Every part in the Parts tab can be dragged or clicked directly onto the schematic.
+        </p>
+
+        <ol class="steps">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Multi-Variant Macros:</strong> When placing a macro, press <kbd>Tab</kbd> to
+              cycle variants or <kbd>Shift</kbd>+<kbd>Tab</kbd> to switch representation type
+              (MultiLine, SingleLine, Overview, PanelLayout).
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Create Custom Box + Pins or DXF Part:</strong> Click <strong>+ New Part</strong>
+              in the Parts tab (or <strong>Insert → + New Part</strong>). Enter Part Number,
+              Manufacturer, Category, and <code>W × H × D</code> mm dimensions. Configure the
+              rectangular box + N/S/E/W pins, or click <strong>Import DXF for Part Drawing</strong>
+              to import an ASCII <code>.dxf</code> outline.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Import / Export Bundles:</strong> Use <strong>.leopart</strong> to share
+              custom parts+macros, or <strong>EPLAN .ema</strong> to import EPLAN P8 XML macros.
+              Select objects on the canvas and click <strong>Create Macro</strong> to save reusable
+              circuit blocks.
+            </div>
+          </li>
+        </ol>
+
+        <figure class="screenshot-figure">
+          <img src="assets/08-parts-macros-siemens.png" alt="Parts and Macros Tab" />
+          <figcaption>Figure 8: Parts tab with + New Part, .leopart / EPLAN .ema import, and Siemens S7-1200 PLC.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 6 -->
+      <section id="sec-6" class="section-card">
+        <h2>6. Checking Errors &amp; Live Reports</h2>
+        <p>
+          The collapsible bottom drawer (and the <strong>Reports</strong> workspace) provides live
+          engineering checks without leaving your schematic.
+        </p>
+
+        <ol class="steps">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Electrical Rules Check (ERC):</strong> Click the ERC count in the bottom
+              Status Bar or <strong>Project Data → Run ERC</strong> to detect floating pins,
+              duplicate device tags, or unnumbered wires.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Live BOM &amp; From–To Wire List:</strong> Switch to the <strong>BOM</strong>
+              or <strong>Wire List</strong> tab in the bottom drawer to inspect aggregated quantities
+              and point-to-point terminal connections. Click <strong>Auto #</strong> in the Home
+              ribbon to auto-number wires.
+            </div>
+          </li>
+        </ol>
+
+        <figure class="screenshot-figure">
+          <img src="assets/09-erc-diagnostics-bom.png" alt="ERC Diagnostics and BOM Drawer" />
+          <figcaption>Figure 9: Bottom Diagnostics Drawer showing ERC results and live BOM/Wire List tabs.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 7 -->
+      <section id="sec-7" class="section-card">
+        <h2>7. 2D Panel Builder</h2>
+        <p>
+          Switch to <strong>Panel 2D</strong> (or use the <strong>Panels</strong> tab in the Page
+          Navigator) to design enclosure backplates and door layouts in true millimeters (<code>mm</code>).
+        </p>
+
+        <ol class="steps">
+          <li class="step-card">
+            <span class="step-num">1</span>
+            <div>
+              <strong>Create &amp; Configure Panels:</strong> Click <strong>+ New Panel</strong> to
+              define Name, Mounting Location (<code>+CAB1</code>), Panel Type (Backplate, Door,
+              SubPanel, JunctionBox), Width/Height (mm), Scale, and Grid (mm).
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">2</span>
+            <div>
+              <strong>Add, Drag &amp; Resize Rails, Ducts &amp; Keep-Out Zones:</strong> Use the
+              Panel toolbar to add <strong>DIN Rails</strong> (TS35/TS15/G-Rail), <strong>Wire Ducts</strong>,
+              <strong>Locked Areas</strong>, and linear <strong>Dimensions</strong>. Click any rail,
+              duct, or component to drag it, resize it with the cyan handle, or edit exact <code>mm</code>
+              coordinates in the inspector.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">3</span>
+            <div>
+              <strong>Live Schematic-to-BOM Sync:</strong> The right-hand <strong>Panel BOM Window</strong>
+              automatically tracks schematic devices as <em>Unplaced</em>, <em>Placed</em>, or
+              <em>Orphaned</em>. Drag items onto DIN rails (with automatic rail snapping and collision/clearance
+              warnings) or multi-select and click <strong>Auto-Pack Selected on Rail</strong>.
+            </div>
+          </li>
+          <li class="step-card">
+            <span class="step-num">4</span>
+            <div>
+              <strong>Item Legend &amp; Cut List CSV:</strong> Toggle <strong>Legend Balloons</strong>
+              and the <strong>Legend Table</strong>, click <strong>Regenerate Legend</strong> for
+              sequential numbering (1, 2, 3…), and export DIN rail/duct lengths via <strong>Export Cut List (CSV)</strong>.
+            </div>
+          </li>
+        </ol>
+
+        <figure class="screenshot-figure">
+          <img src="assets/10-panel-builder-overview.png" alt="2D Panel Builder Overview" />
+          <figcaption>Figure 10: 2D Panel Builder showing scaled mm backplate, DIN rails, wire ducts, and locked area.</figcaption>
+        </figure>
+        <figure class="screenshot-figure">
+          <img src="assets/11-panel-bom-sync.png" alt="Panel Live BOM Sync" />
+          <figcaption>Figure 11: Live Schematic-to-BOM Sync window with Unplaced, Placed, and Orphaned status badges.</figcaption>
+        </figure>
+        <figure class="screenshot-figure">
+          <img src="assets/12-panel-legend-cutlist.png" alt="Panel Legend Table and Balloons" />
+          <figcaption>Figure 12: Panel components with sequential legend balloons and Item Legend Table.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 8 -->
+      <section id="sec-8" class="section-card">
+        <h2>8. Exports &amp; Deliverables</h2>
+        <p>
+          Generate manufacturing and documentation deliverables from the <strong>Export</strong>
+          ribbon tab or <strong>File → Export</strong>:
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Export Format</th>
+              <th>Contents &amp; Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Project Schematics (.pdf)</strong></td>
+              <td>Multi-page vector PDF with LeoWire logo, title blocks, wires, and symbols.</td>
+            </tr>
+            <tr>
+              <td><strong>Bill of Materials (.xlsx)</strong></td>
+              <td>Formatted Excel workbook generated via ExcelJS with part numbers and quantities.</td>
+            </tr>
+            <tr>
+              <td><strong>Wire / Connection List (.csv)</strong></td>
+              <td>UTF-8 BOM CSV with Excel-safe formula escaping (prevents <code>#NAME?</code> / <code>#VALUE!</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Active Page Vector (.svg)</strong></td>
+              <td>XML-escaped scalable vector graphic of the current schematic sheet.</td>
+            </tr>
+            <tr>
+              <td><strong>AutoCAD Drawing (.dxf)</strong></td>
+              <td>ASCII DXF export compatible with AutoCAD / DraftSight / LibreCAD.</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <figure class="screenshot-figure">
+          <img src="assets/14-export-menu.png" alt="Export Ribbon and Menu" />
+          <figcaption>Figure 13: Export ribbon tab providing one-click PDF, XLSX, CSV, SVG, and DXF deliverables.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 9 -->
+      <section id="sec-9" class="section-card">
+        <h2>9. Productivity &amp; Keyboard Shortcuts</h2>
+        <p>
+          Use the <strong>Command Palette</strong> (<kbd>Ctrl</kbd>+<kbd>K</kbd>,
+          <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd>, or <kbd>F3</kbd>) to jump to any tool,
+          workspace, or export without lifting your hands from the keyboard.
+        </p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Shortcut</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><kbd>F1</kbd></td><td>Open this User Manual (SOP)</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>P</kbd> / <kbd>F3</kbd></td><td>Open Command Palette</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>F1</kbd></td><td>Collapse / Expand Ribbon</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>Save <code>.leowire</code> project</td></tr>
+            <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd></td><td>Undo / Redo</td></tr>
+            <tr><td><kbd>V</kbd> / <kbd>W</kbd></td><td>Select tool / Wire drawing tool</td></tr>
+            <tr><td><kbd>R</kbd> or <kbd>Space</kbd></td><td>Rotate symbol 90°</td></tr>
+            <tr><td><kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd></td><td>Cycle Macro Variant / Representation Type</td></tr>
+            <tr><td><kbd>F</kbd> or <kbd>Ctrl</kbd>+<kbd>0</kbd></td><td>Zoom Fit active sheet</td></tr>
+            <tr><td><kbd>Delete</kbd> / <kbd>Backspace</kbd></td><td>Delete selected elements</td></tr>
+          </tbody>
+        </table>
+
+        <figure class="screenshot-figure">
+          <img src="assets/13-command-palette.png" alt="Command Palette" />
+          <figcaption>Figure 14: Command Palette for instant keyboard-driven navigation.</figcaption>
+        </figure>
+      </section>
+
+      <!-- Section 10 -->
+      <section id="sec-10" class="section-card">
+        <h2>10. Troubleshooting &amp; FAQ</h2>
+
+        <h3>Windows SmartScreen blocks the portable .exe</h3>
+        <p>
+          Because the portable executable is unsigned, Windows may show "Windows protected your PC".
+          Click <strong>More info</strong> → <strong>Run anyway</strong>.
+        </p>
+
+        <h3>Cannot save files or "working directory" write permission error</h3>
+        <p>
+          Do not place the portable <code>.exe</code> inside <code>C:\Program Files</code>. Move
+          it to a user-writable folder like <code>Documents\LeoWire</code> or <code>Desktop\LeoWire</code>.
+        </p>
+
+        <h3>User Manual (SOP) opens blank or fails to load</h3>
+        <p>
+          In the portable build, <code>docs/sop</code> is bundled inside <code>resources/sop</code>.
+          Open it via <strong>Help → User Manual (SOP)</strong> or <kbd>F1</kbd>.
+        </p>
+
+        <h3>ERC reports "Floating Pin" on a connected wire</h3>
+        <p>
+          Ensure the wire endpoint snaps directly onto the symbol's pin center on the <code>20px</code>
+          grid (keep <strong>Snap</strong> enabled in the View ribbon or Status Bar).
+        </p>
+
+        <h3>Panel BOM shows "Orphaned" items</h3>
+        <p>
+          An <em>Orphaned</em> badge means a component is placed on a 2D panel, but its Device Tag
+          no longer exists in the schematic. Either restore the symbol on the schematic or remove the
+          component from the panel.
+        </p>
+
+        <h3>Excel shows <code>#NAME?</code> or <code>#VALUE!</code> in Wire List CSV</h3>
+        <p>
+          LeoWire automatically prefixes cells starting with <code>=</code>, <code>+</code>,
+          <code>-</code>, or <code>@</code> as Excel-safe text formulas and prepends a UTF-8 BOM
+          so designations like <code>=A1+CAB1/1</code> and <code>-K1:A1</code> open cleanly in Excel.
+        </p>
+      </section>
+    </main>
+  </div>
+
+  <!-- Full-screen Lightbox -->
+  <div id="lightbox" class="lightbox" role="dialog" aria-modal="true" aria-label="Screenshot Zoom">
+    <button id="lightbox-close" class="lightbox-close" type="button">Close (Esc)</button>
+    <img id="lightbox-img" src="" alt="" />
+    <div id="lightbox-caption" class="lightbox-caption"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
