@@ -230,7 +230,7 @@ export const ProjectPropertiesModal: React.FC = () => {
                     <input
                       value={storagePath}
                       onChange={(e) => setStoragePath(e.target.value)}
-                      placeholder="C:\Projects\LeoWire"
+                      placeholder="working directory"
                       className="flex-1 bg-cad-bg border border-cad-border rounded px-2 py-1.5 font-mono text-slate-100"
                     />
                     <button

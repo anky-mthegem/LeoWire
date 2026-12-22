@@ -133,11 +133,17 @@ export function App() {
         e.preventDefault();
         if (!project) return;
         const content = JSON.stringify(project, null, 2);
+        const safeName = project.name.replace(/[^a-z0-9_-]/gi, '_');
+        const sep = project.storagePath?.includes('\\') ? '\\' : '/';
+        const defaultName =
+          !currentFilePath && project.storagePath
+            ? `${project.storagePath.replace(/[\\/]+$/, '')}${sep}${safeName}.leowire`
+            : `${safeName}.leowire`;
         if (window.leowireAPI) {
           const res = await window.leowireAPI.saveProject({
             filePath: currentFilePath,
             content,
-            defaultName: `${project.name.replace(/[^a-z0-9_-]/gi, '_')}.leowire`,
+            defaultName,
           });
           if (res) {
             setCurrentFilePath(res.filePath);

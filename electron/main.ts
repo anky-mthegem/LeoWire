@@ -127,10 +127,32 @@ app.on('activate', () => {
 });
 
 // IPC Handlers for .leowire project files and exports
+async function getDefaultWorkingDir(): Promise<string> {
+  const baseDir =
+    process.env.PORTABLE_EXECUTABLE_DIR ||
+    (app.isPackaged ? path.dirname(process.execPath) : app.getAppPath());
+  const dir = path.join(baseDir, 'working directory');
+  await fs.mkdir(dir, { recursive: true });
+  return dir;
+}
+
+function resolveDefaultDialogPath(
+  defaultDir: string,
+  defaultName: string | undefined,
+  fallback: string
+): string {
+  const name = typeof defaultName === 'string' && defaultName.trim() ? defaultName.trim() : fallback;
+  return path.isAbsolute(name) ? name : path.join(defaultDir, name);
+}
+
+ipcMain.handle('app:getDefaultWorkingDir', () => getDefaultWorkingDir());
+
 ipcMain.handle('file:openProject', async () => {
   if (!mainWindow) return null;
+  const defaultDir = await getDefaultWorkingDir();
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Open LeoWire Project',
+    defaultPath: defaultDir,
     filters: [{ name: 'LeoWire Project', extensions: ['leowire', 'json'] }],
     properties: ['openFile'],
   });
@@ -160,9 +182,10 @@ ipcMain.handle(
         ? path.resolve(payload.filePath)
         : undefined;
     if (!targetPath || !approvedSavePaths.has(targetPath)) {
+      const defaultDir = await getDefaultWorkingDir();
       const result = await dialog.showSaveDialog(mainWindow, {
         title: 'Save LeoWire Project',
-        defaultPath: payload.defaultName || 'project.leowire',
+        defaultPath: resolveDefaultDialogPath(defaultDir, payload.defaultName, 'project.leowire'),
         filters: [{ name: 'LeoWire Project', extensions: ['leowire'] }],
       });
       if (result.canceled || !result.filePath) return null;
@@ -188,9 +211,10 @@ ipcMain.handle(
     if (buffer.byteLength > MAX_EXPORT_BYTES) {
       throw new Error(`Export exceeds maximum allowed size (${MAX_EXPORT_BYTES / (1024 * 1024)} MB).`);
     }
+    const defaultDir = await getDefaultWorkingDir();
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Export File',
-      defaultPath: typeof payload.defaultName === 'string' ? payload.defaultName : 'export.bin',
+      defaultPath: resolveDefaultDialogPath(defaultDir, payload.defaultName, 'export.bin'),
       filters: Array.isArray(payload.filters) ? payload.filters : [],
     });
     if (result.canceled || !result.filePath) return null;
@@ -212,9 +236,10 @@ ipcMain.handle(
     if (Buffer.byteLength(payload.content, 'utf-8') > MAX_EXPORT_BYTES) {
       throw new Error(`Export exceeds maximum allowed size (${MAX_EXPORT_BYTES / (1024 * 1024)} MB).`);
     }
+    const defaultDir = await getDefaultWorkingDir();
     const result = await dialog.showSaveDialog(mainWindow, {
       title: 'Export File',
-      defaultPath: typeof payload.defaultName === 'string' ? payload.defaultName : 'export.txt',
+      defaultPath: resolveDefaultDialogPath(defaultDir, payload.defaultName, 'export.txt'),
       filters: Array.isArray(payload.filters) ? payload.filters : [],
     });
     if (result.canceled || !result.filePath) return null;
@@ -248,8 +273,10 @@ ipcMain.handle('window:isMaximized', () => {
 
 ipcMain.handle('dialog:selectFolder', async () => {
   if (!mainWindow) return null;
+  const defaultDir = await getDefaultWorkingDir();
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Select Project Storage Location',
+    defaultPath: defaultDir,
     properties: ['openDirectory', 'createDirectory'],
   });
   if (result.canceled || result.filePaths.length === 0) return null;

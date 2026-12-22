@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FilePlus, FolderOpen, X } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { PROJECT_TEMPLATES } from '../../data/projectTemplates';
@@ -16,6 +16,22 @@ export const CreateProjectModal: React.FC = () => {
   const [templateId, setTemplateId] = useState<ProjectTemplateId>('IEC_tpl001');
   const [createdAt, setCreatedAt] = useState(() => new Date().toISOString().slice(0, 16));
   const [creator, setCreator] = useState('Engineer');
+
+  useEffect(() => {
+    if (!createProjectModalOpen || storagePath) return;
+    if (window.leowireAPI?.getDefaultWorkingDir) {
+      window.leowireAPI
+        .getDefaultWorkingDir()
+        .then((dir) => {
+          if (dir) setStoragePath((prev) => prev || dir);
+        })
+        .catch(() => {
+          setStoragePath((prev) => prev || 'working directory');
+        });
+    } else {
+      setStoragePath('working directory');
+    }
+  }, [createProjectModalOpen, storagePath]);
 
   if (!createProjectModalOpen) return null;
 
@@ -83,7 +99,7 @@ export const CreateProjectModal: React.FC = () => {
             <input
               value={storagePath}
               onChange={(e) => setStoragePath(e.target.value)}
-              placeholder="C:\Projects\LeoWire (optional)"
+              placeholder="working directory"
               className="flex-1 bg-cad-bg border border-cad-border rounded px-2.5 py-1.5 font-mono text-slate-100 focus:border-blue-500 focus:outline-none"
             />
             <button
