@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --cad-bg: #121417;
+  --cad-panel: #181b20;
+  --cad-surface: #1e2229;
+  --cad-border: #2b313c;
+  --cad-hover: #262b35;
+  --cad-text: #e2e8f0;
+  --cad-text-muted: #94a3b8;
+}
+
+:root.light {
+  --cad-bg: #e8e6e3;
+  --cad-panel: #f3f2f1;
+  --cad-surface: #faf9f8;
+  --cad-border: #d2d0ce;
+  --cad-hover: #e1dfdd;
+  --cad-text: #201f1e;
+  --cad-text-muted: #605e5c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  background-color: var(--cad-bg);
+  color: var(--cad-text);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.cad-text {
+  color: var(--cad-text);
+  transition: color 150ms ease;
+}
+
+.light .text-slate-100,
+.light .text-slate-200 {
+  color: #201f1e;
+}
+
+.light .text-slate-300 {
+  color: #323130;
+}
+
+.light .text-slate-400 {
+  color: #605e5c;
+}
+
+.light .text-slate-500 {
+  color: #797775;
+}
+
+.light .text-amber-400 {
+  color: #b45309;
+}
+
+.light .text-cyan-400 {
+  color: #0369a1;
+}
+
+.light .office-titlebar {
+  background-color: #2b579a;
+  color: #ffffff;
+  border-color: #1e4278;
+}
+
+.light .office-titlebar .text-slate-100,
+.light .office-titlebar .text-slate-200,
+.light .office-titlebar .text-slate-300,
+.light .office-titlebar .text-slate-400 {
+  color: #f8fafc;
+}
+
+.light .office-statusbar {
+  background-color: #2b579a;
+  color: #f8fafc;
+  border-color: #1e4278;
+}
+
+.light .office-statusbar .text-slate-100,
+.light .office-statusbar .text-slate-200,
+.light .office-statusbar .text-slate-300,
+.light .office-statusbar .text-slate-400,
+.light .office-statusbar .text-cyan-400 {
+  color: #f8fafc;
+}
+
+.titlebar-drag {
+  -webkit-app-region: drag;
+}
+
+.titlebar-no-drag {
+  -webkit-app-region: no-drag;
+}
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--cad-bg);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--cad-border);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}
