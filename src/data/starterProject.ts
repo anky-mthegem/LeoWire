@@ -1,6 +1,7 @@
 import { CURRENT_SCHEMA_VERSION, Project } from '../types/schema';
 import { DEFAULT_PARTS_DATABASE } from './symbolLibrary';
 import { SIEMENS_S7_1200_MACRO } from './parts/siemensS71200';
+import { createWireColorScheme } from './wireColorPresets';
 
 export function createStarterProject(): Project {
   const now = new Date().toISOString();
@@ -17,6 +18,7 @@ export function createStarterProject(): Project {
     updatedAt: now,
     partsDatabase: DEFAULT_PARTS_DATABASE,
     macros: [SIEMENS_S7_1200_MACRO],
+    wireColorScheme: createWireColorScheme('INDIA_RYB'),
     globalTags: ['-X0', '-Q1', '-Q2', '-K1', '-F1', '-M1', '-G1', '-S0', '-S1', '-S2', '-H1'],
     pages: [
       {

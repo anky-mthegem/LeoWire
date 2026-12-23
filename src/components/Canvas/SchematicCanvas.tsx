@@ -7,7 +7,6 @@ import {
   dragWireSegment,
   findWireCrossings,
   getAllSymbolWorldPins,
-  getWireColorHex,
   getZoneCoordinate,
   isPointOnSegment,
   orthogonalRoute,
@@ -15,6 +14,7 @@ import {
   simplifyOrthogonalPoints,
   snapToGrid,
 } from '../../utils/geometry';
+import { resolveCanvasWireAppearance } from '../../core/routing/wireColor';
 import { getCrossReferenceLabel, getDeviceContactImage } from '../../utils/engineering';
 import { WirePoint } from '../../types/schema';
 import { TitleBlockLayer } from './TitleBlockLayer';
@@ -65,7 +65,9 @@ export const SchematicCanvas: React.FC = () => {
     addWire,
     updateWire,
     addInterruptionPoint,
+    updateInterruptionPoint,
     addAnnotation,
+    updateAnnotation,
   } = useProjectStore();
 
   const page = useMemo(
@@ -313,7 +315,30 @@ export const SchematicCanvas: React.FC = () => {
           )
         );
         if (snap || hitsWire || evt.detail >= 2) {
-          addWire(nextPts);
+          const startPt = nextPts[0];
+          const endPt = nextPts[nextPts.length - 1];
+          const hitIp = page.interruptionPoints.find(
+            (ip) =>
+              (Math.abs(ip.x - startPt.x) <= 6 && Math.abs(ip.y - startPt.y) <= 6) ||
+              (Math.abs(ip.x - endPt.x) <= 6 && Math.abs(ip.y - endPt.y) <= 6)
+          );
+          const hitExistingWire = page.wires.find((w) =>
+            w.netName &&
+            w.points.some(
+              (_, i) =>
+                i < w.points.length - 1 &&
+                (isPointOnSegment(startPt.x, startPt.y, w.points[i].x, w.points[i].y, w.points[i + 1].x, w.points[i + 1].y, 6) ||
+                  isPointOnSegment(endPt.x, endPt.y, w.points[i].x, w.points[i].y, w.points[i + 1].x, w.points[i + 1].y, 6))
+            )
+          );
+          const pinNetCandidate = snap?.label?.split(':').pop()?.trim();
+          const inferredNet =
+            hitIp?.netName ||
+            hitExistingWire?.netName ||
+            (pinNetCandidate && /^(L1|L2|L3|N|PE|\+?24V(DC)?|0V(DC)?)$/i.test(pinNetCandidate)
+              ? pinNetCandidate.toUpperCase()
+              : '');
+          addWire(nextPts, inferredNet);
           setWireDraft([]);
         } else {
           setWireDraft(nextPts);
@@ -510,9 +535,8 @@ export const SchematicCanvas: React.FC = () => {
           {page.wires.map((wire) => {
             const isSel = selectedIds.includes(wire.id);
             const flatPts = wire.points.flatMap((p) => [p.x, p.y]);
-            const strokeColor = isSel
-              ? '#22d3ee'
-              : getWireColorHex(wire.color);
+            const appearance = resolveCanvasWireAppearance(wire, project.wireColorScheme, theme);
+            const strokeColor = isSel ? '#22d3ee' : appearance.hex;
             const midIdx = Math.floor((wire.points.length - 1) / 2);
             const pA = wire.points[midIdx];
             const pB = wire.points[midIdx + 1] || pA;
@@ -535,6 +559,15 @@ export const SchematicCanvas: React.FC = () => {
               >
                 {/* Invisible wider hit line */}
                 <Line points={flatPts} stroke="transparent" strokeWidth={10} />
+                {!isSel && appearance.casingHex && (
+                  <Line
+                    points={flatPts}
+                    stroke={appearance.casingHex}
+                    strokeWidth={3.4}
+                    lineJoin="round"
+                    lineCap="round"
+                  />
+                )}
                 <Line
                   points={flatPts}
                   stroke={strokeColor}
@@ -542,6 +575,16 @@ export const SchematicCanvas: React.FC = () => {
                   lineJoin="round"
                   lineCap="round"
                 />
+                {!isSel && appearance.stripeHex && (
+                  <Line
+                    points={flatPts}
+                    stroke={appearance.stripeHex}
+                    strokeWidth={1.8}
+                    dash={[8, 8]}
+                    lineJoin="round"
+                    lineCap="butt"
+                  />
+                )}
                 {(wire.wireNumber || wire.netName) && (
                   <Text
                     x={mx + 4}
@@ -683,7 +726,12 @@ export const SchematicCanvas: React.FC = () => {
             const crossWire = page.wires.find((w) => w.id === crossing.wireId);
             const jumpColor = selectedIds.includes(crossing.wireId)
               ? '#22d3ee'
-              : getWireColorHex(crossWire?.color || '');
+              : crossWire
+              ? (() => {
+                  const app = resolveCanvasWireAppearance(crossWire, project.wireColorScheme, theme);
+                  return app.casingHex || app.hex;
+                })()
+              : '#e2e8f0';
             const sheetBg = theme === 'light' ? '#fcfbf9' : '#14171c';
             return (
               <Group
@@ -753,9 +801,16 @@ export const SchematicCanvas: React.FC = () => {
                 key={ip.id}
                 x={ip.x}
                 y={ip.y}
+                draggable={!page?.locked && activeTool === 'select'}
                 onClick={(e) => {
                   e.cancelBubble = true;
                   setSelectedIds([ip.id]);
+                }}
+                onDragEnd={(e) => {
+                  const nx = snapEnabled ? snapToGrid(e.target.x()) : Math.round(e.target.x());
+                  const ny = snapEnabled ? snapToGrid(e.target.y()) : Math.round(e.target.y());
+                  e.target.position({ x: nx, y: ny });
+                  updateInterruptionPoint(ip.id, { x: nx, y: ny });
                 }}
               >
                 <Line points={[-8, -6, 4, 0, -8, 6]} stroke={color} strokeWidth={1.8} />
@@ -793,9 +848,16 @@ export const SchematicCanvas: React.FC = () => {
                 fontStyle="bold"
                 fontFamily="Inter, sans-serif"
                 fill={isSel ? '#22d3ee' : ann.color || '#cbd5e1'}
+                draggable={!page?.locked && activeTool === 'select'}
                 onClick={(e) => {
                   e.cancelBubble = true;
                   setSelectedIds([ann.id]);
+                }}
+                onDragEnd={(e) => {
+                  const nx = snapEnabled ? snapToGrid(e.target.x()) : Math.round(e.target.x());
+                  const ny = snapEnabled ? snapToGrid(e.target.y()) : Math.round(e.target.y());
+                  e.target.position({ x: nx, y: ny });
+                  updateAnnotation(ann.id, { x: nx, y: ny });
                 }}
               />
             );

@@ -4,12 +4,25 @@ import { Project, SchematicPage, VectorPrimitive } from '../types/schema';
 import { SYMBOL_MAP } from '../data/symbolLibrary';
 import {
   BORDER_MARGIN,
-  getWireColorHex,
   SHEET_DIMENSIONS,
   TITLE_BLOCK_HEIGHT,
   ZONE_COLS,
   ZONE_ROWS,
 } from './geometry';
+import { resolveWireAppearance } from '../core/routing/wireColor';
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '');
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    if (!Number.isNaN(r) && !Number.isNaN(g) && !Number.isNaN(b)) {
+      return [r, g, b];
+    }
+  }
+  return [15, 23, 42];
+}
 import { generateBOM, generateWireList, getCrossReferenceLabel, WireListRow } from './engineering';
 
 async function saveBinaryFile(defaultName: string, filters: { name: string; extensions: string[] }[], uint8: Uint8Array) {
@@ -166,10 +179,9 @@ export async function exportProjectToPDF(project: Project) {
 
     // Wires
     for (const w of page.wires) {
-      doc.setDrawColor(15, 23, 42);
-      if (w.color === 'RD') doc.setDrawColor(220, 38, 38);
-      if (w.color === 'BU') doc.setDrawColor(2, 132, 199);
-      if (w.color === 'GN') doc.setDrawColor(22, 163, 74);
+      const appearance = resolveWireAppearance(w, project.wireColorScheme);
+      const [r, g, b] = hexToRgb(appearance.hex);
+      doc.setDrawColor(r, g, b);
       doc.setLineWidth(0.45);
       for (let i = 0; i < w.points.length - 1; i++) {
         doc.line(
@@ -178,6 +190,20 @@ export async function exportProjectToPDF(project: Project) {
           w.points[i + 1].x * scale,
           w.points[i + 1].y * scale
         );
+      }
+      if (appearance.stripeHex) {
+        const [sr, sg, sb] = hexToRgb(appearance.stripeHex);
+        doc.setDrawColor(sr, sg, sb);
+        doc.setLineDashPattern([2.5, 2.5], 0);
+        for (let i = 0; i < w.points.length - 1; i++) {
+          doc.line(
+            w.points[i].x * scale,
+            w.points[i].y * scale,
+            w.points[i + 1].x * scale,
+            w.points[i + 1].y * scale
+          );
+        }
+        doc.setLineDashPattern([], 0);
       }
       if (w.wireNumber && w.points.length >= 2) {
         const mx = ((w.points[0].x + w.points[1].x) / 2) * scale;
@@ -259,6 +285,27 @@ export async function exportBOMToXLSX(project: Project) {
   for (const r of rows) {
     ws.addRow(r);
   }
+
+  if (project.wireColorScheme?.entries?.length) {
+    const wsColors = wb.addWorksheet('Wire Color Legend');
+    wsColors.columns = [
+      { header: 'Net / Rule Key', key: 'netPattern', width: 18 },
+      { header: 'Color', key: 'colorName', width: 18 },
+      { header: 'Hex', key: 'hex', width: 12 },
+      { header: 'Stripe Hex', key: 'stripeHex', width: 12 },
+      { header: 'Represents', key: 'represents', width: 42 },
+    ];
+    for (const entry of project.wireColorScheme.entries) {
+      wsColors.addRow({
+        netPattern: entry.netPattern,
+        colorName: entry.colorName,
+        hex: entry.hex,
+        stripeHex: entry.stripeHex || '',
+        represents: entry.represents,
+      });
+    }
+  }
+
   const out = await wb.xlsx.writeBuffer();
   await saveBinaryFile(
     `${project.name.replace(/[^a-z0-9_-]/gi, '_')}_BOM.xlsx`,
@@ -305,12 +352,35 @@ export function formatWireListCSV(rows: WireListRow[]): string {
   return `\uFEFF${lines.join('\n')}`;
 }
 
+export function formatWireColorLegendCSV(project: Project): string {
+  const entries = project.wireColorScheme?.entries || [];
+  if (entries.length === 0) return '';
+  const header = ['Net / Rule Key', 'Color', 'Hex', 'Stripe Hex', 'Represents'];
+  const lines = [
+    '',
+    'Wire Color Legend',
+    header.join(','),
+    ...entries.map((e) =>
+      [
+        escapeCsvField(e.netPattern),
+        escapeCsvField(e.colorName),
+        escapeCsvField(e.hex),
+        escapeCsvField(e.stripeHex || ''),
+        escapeCsvField(e.represents),
+      ].join(',')
+    ),
+  ];
+  return lines.join('\n');
+}
+
 export async function exportWireListToCSV(project: Project) {
   const rows = generateWireList(project);
+  const baseCsv = formatWireListCSV(rows);
+  const legendCsv = formatWireColorLegendCSV(project);
   await saveTextFile(
     `${project.name.replace(/[^a-z0-9_-]/gi, '_')}_WireList.csv`,
     [{ name: 'CSV File', extensions: ['csv'] }],
-    formatWireListCSV(rows)
+    legendCsv ? `${baseCsv}\n${legendCsv}` : baseCsv
   );
 }
 
@@ -323,7 +393,7 @@ export function escapeXml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
-export function formatPageSVG(page: SchematicPage): string {
+export function formatPageSVG(page: SchematicPage, project?: Project): string {
   const dims = SHEET_DIMENSIONS[page.sheetSize] || SHEET_DIMENSIONS.A3;
   const parts: string[] = [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${dims.width}" height="${dims.height}" viewBox="0 0 ${dims.width} ${dims.height}" style="background:#14171c;font-family:monospace;">`,
@@ -332,8 +402,14 @@ export function formatPageSVG(page: SchematicPage): string {
 
   for (const w of page.wires) {
     const pts = w.points.map((p) => `${p.x},${p.y}`).join(' ');
-    const wireColor = escapeXml(getWireColorHex(w.color));
+    const appearance = resolveWireAppearance(w, project?.wireColorScheme);
+    const wireColor = escapeXml(appearance.hex);
     parts.push(`<polyline points="${pts}" fill="none" stroke="${wireColor}" stroke-width="1.8" />`);
+    if (appearance.stripeHex) {
+      parts.push(
+        `<polyline points="${pts}" fill="none" stroke="${escapeXml(appearance.stripeHex)}" stroke-width="1.8" stroke-dasharray="8,8" />`
+      );
+    }
   }
 
   for (const sym of page.symbols) {
@@ -360,11 +436,11 @@ export function formatPageSVG(page: SchematicPage): string {
   return parts.join('\n');
 }
 
-export async function exportPageToSVG(_project: Project, page: SchematicPage) {
+export async function exportPageToSVG(project: Project, page: SchematicPage) {
   await saveTextFile(
     `${page.higherLevelFunction}${page.mountingLocation}_P${page.pageNumber}.svg`,
     [{ name: 'SVG Image', extensions: ['svg'] }],
-    formatPageSVG(page)
+    formatPageSVG(page, project)
   );
 }
 

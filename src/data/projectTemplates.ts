@@ -6,6 +6,7 @@ import {
 } from '../types/schema';
 import { DEFAULT_PARTS_DATABASE } from './symbolLibrary';
 import { SIEMENS_S7_1200_MACRO } from './parts/siemensS71200';
+import { createWireColorScheme } from './wireColorPresets';
 
 export interface ProjectTemplateMetadata {
   id: ProjectTemplateId;
@@ -217,6 +218,9 @@ export function createProjectFromTemplate(opts: CreateProjectFromTemplateOptions
     pages,
     partsDatabase: DEFAULT_PARTS_DATABASE,
     macros: [SIEMENS_S7_1200_MACRO],
+    wireColorScheme: createWireColorScheme(
+      tpl.standard === 'NFPA' ? 'IEC_60204_1' : 'INDIA_RYB'
+    ),
     globalTags: [],
     reviewComments: [],
     panelPlacements: [],

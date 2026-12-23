@@ -5,6 +5,9 @@ import { PartRecord, SymbolCategory, SymbolDefinition } from '../../types/schema
 import { useProjectStore } from '../../store/useProjectStore';
 import { serializeLeopart } from '../../core/exporters/leopart';
 import { CreatePartModal } from '../Layout/CreatePartModal';
+import { WireColorDropdownItem, WireColorSelect } from '../Layout/WireColorSelect';
+import { WIRE_COLOR_PALETTE } from '../../data/wireColorPresets';
+import { resolveWireAppearance } from '../../core/routing/wireColor';
 
 const CATEGORIES: ('All' | SymbolCategory)[] = [
   'All',
@@ -632,21 +635,61 @@ export const RightUtilityDock: React.FC = () => {
                 />
               </label>
 
-              <label className="block space-y-1">
+              <div className="block space-y-1">
                 <span className="text-slate-400">Wire Color</span>
-                <select
+                <WireColorSelect
                   value={selectedWire.color}
-                  onChange={(e) => updateWire(selectedWire.id, { color: e.target.value })}
-                  className="w-full bg-cad-bg border border-cad-border rounded px-2 py-1 text-slate-100"
-                >
-                  <option value="BK">BK (Black - Power)</option>
-                  <option value="RD">RD (Red - 24VDC / AC Control)</option>
-                  <option value="BU">BU (Blue - 0VDC / Neutral)</option>
-                  <option value="GN">GN (Green/Yellow - PE)</option>
-                  <option value="BN">BN (Brown)</option>
-                  <option value="OG">OG (Orange - Interlock)</option>
-                </select>
-              </label>
+                  options={(() => {
+                    const items: WireColorDropdownItem[] = [];
+                    const seen = new Set<string>();
+                    for (const entry of project.wireColorScheme?.entries || []) {
+                      const key = `${entry.colorName.toLowerCase()}::${entry.netPattern.toLowerCase()}`;
+                      if (seen.has(key)) continue;
+                      seen.add(key);
+                      items.push({
+                        value: entry.colorName,
+                        label: entry.colorName,
+                        hex: entry.hex,
+                        stripeHex: entry.stripeHex,
+                        sublabel: [entry.netPattern, entry.represents].filter(Boolean).join(' — '),
+                      });
+                    }
+                    for (const p of WIRE_COLOR_PALETTE) {
+                      if (!items.some((i) => i.label.toLowerCase() === p.colorName.toLowerCase())) {
+                        items.push({
+                          value: p.colorName,
+                          label: p.colorName,
+                          hex: p.hex,
+                          stripeHex: p.stripeHex,
+                        });
+                      }
+                    }
+                    if (
+                      selectedWire.color &&
+                      !items.some(
+                        (i) =>
+                          i.value.toLowerCase() === selectedWire.color.toLowerCase() ||
+                          i.label.toLowerCase() === selectedWire.color.toLowerCase()
+                      )
+                    ) {
+                      const resolved = resolveWireAppearance(selectedWire, project.wireColorScheme);
+                      items.unshift({
+                        value: selectedWire.color,
+                        label: selectedWire.color,
+                        hex: resolved.hex,
+                        stripeHex: resolved.stripeHex,
+                      });
+                    }
+                    return items;
+                  })()}
+                  onChange={(item) =>
+                    updateWire(selectedWire.id, {
+                      color: item.value,
+                      stripeHex: item.stripeHex,
+                    })
+                  }
+                />
+              </div>
 
               <label className="block space-y-1">
                 <span className="text-slate-400">Cross Section / Gauge</span>

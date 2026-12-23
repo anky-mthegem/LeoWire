@@ -21,12 +21,16 @@ import {
   SchematicPage,
   TextAnnotation,
   Wire,
+  WireColorCodeEntry,
+  WireColorStandardPresetId,
   WirePoint,
   WorkspaceMode,
 } from '../types/schema';
 import { DEFAULT_PARTS_DATABASE, SYMBOL_MAP } from '../data/symbolLibrary';
 import { createStarterProject } from '../data/starterProject';
 import { createProjectFromTemplate } from '../data/projectTemplates';
+import { createWireColorScheme } from '../data/wireColorPresets';
+import { getAutoWireColorForNet, matchWireColorEntry } from '../core/routing/wireColor';
 import {
   cycleRepresentationType,
   cycleVariantInRepresentation,
@@ -229,6 +233,13 @@ export interface ProjectState {
   openSampleProject: () => void;
   closeProject: () => void;
   updateProjectFull: (patch: Partial<Project>) => void;
+
+  // Wire color scheme operations
+  setWireColorPreset: (preset: WireColorStandardPresetId) => void;
+  addWireColorEntry: (entry?: Partial<WireColorCodeEntry>) => void;
+  updateWireColorEntry: (id: string, patch: Partial<WireColorCodeEntry>) => void;
+  deleteWireColorEntry: (id: string) => void;
+  applyWireColorSchemeToAllWires: () => void;
 
   // Page operations
   addPage: (higherLevelFunction?: string, mountingLocation?: string) => void;
@@ -824,6 +835,103 @@ export const useProjectStore = create<ProjectState>()(
           };
         }),
 
+      setWireColorPreset: (preset) =>
+        set((s) => {
+          if (!s.project) return s;
+          const current = s.project.wireColorScheme || createWireColorScheme('INDIA_RYB');
+          const nextScheme =
+            preset === 'CUSTOM'
+              ? { ...current, preset: 'CUSTOM' as const }
+              : createWireColorScheme(preset);
+          return {
+            project: {
+              ...s.project,
+              wireColorScheme: nextScheme,
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      addWireColorEntry: (entry) =>
+        set((s) => {
+          if (!s.project) return s;
+          const current = s.project.wireColorScheme || createWireColorScheme('INDIA_RYB');
+          const nextEntry: WireColorCodeEntry = {
+            id: uid('wc'),
+            netPattern: entry?.netPattern ?? '',
+            colorName: entry?.colorName ?? 'Violet',
+            hex: entry?.hex ?? '#8B5CF6',
+            stripeHex: entry?.stripeHex,
+            represents: entry?.represents ?? '',
+          };
+          return {
+            project: {
+              ...s.project,
+              wireColorScheme: {
+                preset: 'CUSTOM',
+                entries: [...current.entries, nextEntry],
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      updateWireColorEntry: (id, patch) =>
+        set((s) => {
+          if (!s.project) return s;
+          const current = s.project.wireColorScheme || createWireColorScheme('INDIA_RYB');
+          return {
+            project: {
+              ...s.project,
+              wireColorScheme: {
+                preset: 'CUSTOM',
+                entries: current.entries.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      deleteWireColorEntry: (id) =>
+        set((s) => {
+          if (!s.project) return s;
+          const current = s.project.wireColorScheme || createWireColorScheme('INDIA_RYB');
+          return {
+            project: {
+              ...s.project,
+              wireColorScheme: {
+                preset: 'CUSTOM',
+                entries: current.entries.filter((e) => e.id !== id),
+              },
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      applyWireColorSchemeToAllWires: () =>
+        set((s) => {
+          if (!s.project) return s;
+          const scheme = s.project.wireColorScheme || createWireColorScheme('INDIA_RYB');
+          return {
+            project: {
+              ...s.project,
+              pages: s.project.pages.map((p) => ({
+                ...p,
+                wires: p.wires.map((w) => {
+                  const matched = matchWireColorEntry(w.netName, scheme);
+                  if (!matched) return w;
+                  return {
+                    ...w,
+                    color: matched.colorName,
+                    stripeHex: matched.stripeHex,
+                  };
+                }),
+              })),
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
       addPage: (higherLevelFunction = '=A1', mountingLocation = '+CAB1') =>
         set((s) => {
           if (!s.project) return s;
@@ -1133,17 +1241,19 @@ export const useProjectStore = create<ProjectState>()(
           };
         }),
 
-      addWire: (points, netName = '', color = 'BK', gauge = '1.5 mm²') =>
+      addWire: (points, netName = '', color, gauge = '1.5 mm²') =>
         set((s) => {
           if (!s.project) return s;
           const clean = simplifyOrthogonalPoints(points);
           if (clean.length < 2) return s;
+          const auto = !color && netName ? getAutoWireColorForNet(netName, s.project.wireColorScheme) : null;
           const newWire: Wire = {
             id: uid('wire'),
             pageId: s.activePageId,
             netName,
             wireNumber: '',
-            color,
+            color: color ?? auto?.color ?? 'Black',
+            stripeHex: auto?.stripeHex,
             gauge,
             points: clean,
             startConnection: null,
@@ -1164,6 +1274,13 @@ export const useProjectStore = create<ProjectState>()(
       updateWire: (wireId, patch) =>
         set((s) => {
           if (!s.project) return s;
+          const auto =
+            patch.netName !== undefined && patch.color === undefined
+              ? getAutoWireColorForNet(patch.netName, s.project.wireColorScheme)
+              : null;
+          const effectivePatch: Partial<Wire> = auto
+            ? { ...patch, color: auto.color, stripeHex: auto.stripeHex }
+            : patch;
           return {
             project: {
               ...s.project,
@@ -1171,7 +1288,7 @@ export const useProjectStore = create<ProjectState>()(
                 p.id === s.activePageId
                   ? {
                       ...p,
-                      wires: p.wires.map((w) => (w.id === wireId ? { ...w, ...patch } : w)),
+                      wires: p.wires.map((w) => (w.id === wireId ? { ...w, ...effectivePatch } : w)),
                     }
                   : p
               ),

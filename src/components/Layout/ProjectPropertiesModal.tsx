@@ -1,7 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { FolderOpen, Plus, Settings2, Trash2, X } from 'lucide-react';
+import { FolderOpen, Plus, RefreshCw, Settings2, Trash2, X } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { PROJECT_TEMPLATES } from '../../data/projectTemplates';
+import {
+  createWireColorScheme,
+  WIRE_COLOR_PALETTE,
+  WIRE_COLOR_PRESET_LABELS,
+} from '../../data/wireColorPresets';
+import { WireColorDropdownItem, WireColorSelect } from './WireColorSelect';
 import type {
   ProjectProperties,
   ProjectRevisionEntry,
@@ -9,9 +15,19 @@ import type {
   ProjectStructureSettings,
   ProjectTemplateId,
   StandardType,
+  WireColorCodeEntry,
+  WireColorStandardPreset,
+  WireColorStandardPresetId,
 } from '../../types/schema';
 
-type PropsTab = 'properties' | 'structure' | 'settings' | 'revision';
+type PropsTab = 'properties' | 'structure' | 'settings' | 'revision' | 'wireColors';
+
+const PALETTE_DROPDOWN_ITEMS: WireColorDropdownItem[] = WIRE_COLOR_PALETTE.map((p) => ({
+  value: p.colorName,
+  label: p.colorName,
+  hex: p.hex,
+  stripeHex: p.stripeHex,
+}));
 
 export const ProjectPropertiesModal: React.FC = () => {
   const {
@@ -19,6 +35,7 @@ export const ProjectPropertiesModal: React.FC = () => {
     projectPropertiesModalOpen,
     setProjectPropertiesModalOpen,
     updateProjectFull,
+    applyWireColorSchemeToAllWires,
   } = useProjectStore();
 
   const [tab, setTab] = useState<PropsTab>('properties');
@@ -47,6 +64,10 @@ export const ProjectPropertiesModal: React.FC = () => {
     secondaryLanguage: '',
   });
   const [revisions, setRevisions] = useState<ProjectRevisionEntry[]>([]);
+  const [wireColorScheme, setWireColorScheme] = useState<WireColorStandardPreset>(() =>
+    createWireColorScheme('INDIA_RYB')
+  );
+  const [appliedWiresBanner, setAppliedWiresBanner] = useState(false);
 
   useEffect(() => {
     if (!project || !projectPropertiesModalOpen) return;
@@ -107,6 +128,15 @@ export const ProjectPropertiesModal: React.FC = () => {
       ...project.settings,
     });
     setRevisions(project.revisionsHistory || []);
+    setWireColorScheme(
+      project.wireColorScheme
+        ? {
+            preset: project.wireColorScheme.preset,
+            entries: project.wireColorScheme.entries.map((e) => ({ ...e })),
+          }
+        : createWireColorScheme('INDIA_RYB')
+    );
+    setAppliedWiresBanner(false);
   }, [project, projectPropertiesModalOpen]);
 
   if (!projectPropertiesModalOpen || !project) return null;
@@ -133,8 +163,55 @@ export const ProjectPropertiesModal: React.FC = () => {
       structure,
       settings,
       revisionsHistory: revisions,
+      wireColorScheme,
     });
     setProjectPropertiesModalOpen(false);
+  };
+
+  const handlePresetChange = (nextPreset: WireColorStandardPresetId) => {
+    setAppliedWiresBanner(false);
+    if (nextPreset === 'CUSTOM') {
+      setWireColorScheme((prev) => ({ ...prev, preset: 'CUSTOM' }));
+    } else {
+      setWireColorScheme(createWireColorScheme(nextPreset));
+    }
+  };
+
+  const handleAddColorRow = () => {
+    setAppliedWiresBanner(false);
+    const newEntry: WireColorCodeEntry = {
+      id: `wc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      netPattern: '',
+      colorName: 'Violet',
+      hex: '#8B5CF6',
+      represents: '',
+    };
+    setWireColorScheme((prev) => ({
+      preset: 'CUSTOM',
+      entries: [...prev.entries, newEntry],
+    }));
+  };
+
+  const handleUpdateColorRow = (id: string, patch: Partial<WireColorCodeEntry>) => {
+    setAppliedWiresBanner(false);
+    setWireColorScheme((prev) => ({
+      preset: 'CUSTOM',
+      entries: prev.entries.map((e) => (e.id === id ? { ...e, ...patch } : e)),
+    }));
+  };
+
+  const handleDeleteColorRow = (id: string) => {
+    setAppliedWiresBanner(false);
+    setWireColorScheme((prev) => ({
+      preset: 'CUSTOM',
+      entries: prev.entries.filter((e) => e.id !== id),
+    }));
+  };
+
+  const handleApplyToExistingWires = () => {
+    updateProjectFull({ wireColorScheme });
+    applyWireColorSchemeToAllWires();
+    setAppliedWiresBanner(true);
   };
 
   const addRevision = () => {
@@ -176,13 +253,14 @@ export const ProjectPropertiesModal: React.FC = () => {
         </div>
 
         {/* Tabs */}
-        <div className="flex border-b border-cad-border px-4 bg-cad-surface/40">
+        <div className="flex flex-wrap border-b border-cad-border px-4 bg-cad-surface/40">
           {(
             [
               { id: 'properties', label: '1. Properties' },
               { id: 'structure', label: '2. Structure (IEC 81346)' },
               { id: 'settings', label: '3. Data / Settings' },
               { id: 'revision', label: '4. Revision' },
+              { id: 'wireColors', label: '5. Wire Color Coding' },
             ] as { id: PropsTab; label: string }[]
           ).map((t) => (
             <button
@@ -761,6 +839,132 @@ export const ProjectPropertiesModal: React.FC = () => {
                     </button>
                   </div>
                 ))}
+              </div>
+            </div>
+          )}
+
+          {tab === 'wireColors' && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-end justify-between gap-3 bg-cad-surface/40 border border-cad-border rounded p-3">
+                <label className="block space-y-1 min-w-[260px] flex-1">
+                  <span className="text-slate-400">Wire Color Standard Preset</span>
+                  <select
+                    value={wireColorScheme.preset}
+                    onChange={(e) =>
+                      handlePresetChange(e.target.value as WireColorStandardPresetId)
+                    }
+                    className="w-full bg-cad-bg border border-cad-border rounded px-2.5 py-1.5 text-slate-100"
+                  >
+                    <option value="INDIA_RYB">
+                      {WIRE_COLOR_PRESET_LABELS.INDIA_RYB}
+                    </option>
+                    <option value="BIS_IS11353_IEC">
+                      {WIRE_COLOR_PRESET_LABELS.BIS_IS11353_IEC}
+                    </option>
+                    <option value="IEC_60204_1">
+                      {WIRE_COLOR_PRESET_LABELS.IEC_60204_1}
+                    </option>
+                    <option value="CUSTOM">
+                      {WIRE_COLOR_PRESET_LABELS.CUSTOM}
+                    </option>
+                  </select>
+                </label>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleApplyToExistingWires}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 font-medium transition"
+                    title="Re-color existing wires in all schematic pages based on Net Name rules"
+                  >
+                    <RefreshCw className="w-3.5 h-3.5" />
+                    <span>Apply to Existing Wires</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleAddColorRow}
+                    className="flex items-center gap-1 px-3 py-1.5 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300 font-medium transition"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add Color Rule</span>
+                  </button>
+                </div>
+              </div>
+
+              {appliedWiresBanner && (
+                <div className="px-3 py-1.5 rounded bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 text-[11px]">
+                  Wire color rules applied to all matching nets in the project.
+                </div>
+              )}
+
+              <div className="border border-cad-border rounded overflow-visible">
+                <div className="grid grid-cols-12 gap-2 px-3 py-2 bg-cad-surface/60 border-b border-cad-border text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  <div className="col-span-2">Net / Rule Key</div>
+                  <div className="col-span-4">Wire Color</div>
+                  <div className="col-span-5">Represents / Meaning</div>
+                  <div className="col-span-1 text-center">Del</div>
+                </div>
+
+                <div className="divide-y divide-cad-border/60">
+                  {wireColorScheme.entries.map((entry) => (
+                    <div
+                      key={entry.id}
+                      className="grid grid-cols-12 gap-2 px-3 py-2 items-center bg-cad-bg/40 hover:bg-cad-hover/30"
+                    >
+                      <div className="col-span-2">
+                        <input
+                          value={entry.netPattern}
+                          onChange={(e) =>
+                            handleUpdateColorRow(entry.id, { netPattern: e.target.value })
+                          }
+                          placeholder="e.g. L1, PE"
+                          className="w-full bg-cad-bg border border-cad-border rounded px-2 py-1 font-mono text-slate-100"
+                        />
+                      </div>
+
+                      <div className="col-span-4">
+                        <WireColorSelect
+                          value={entry.colorName}
+                          options={PALETTE_DROPDOWN_ITEMS}
+                          onChange={(item) =>
+                            handleUpdateColorRow(entry.id, {
+                              colorName: item.label,
+                              hex: item.hex,
+                              stripeHex: item.stripeHex,
+                            })
+                          }
+                        />
+                      </div>
+
+                      <div className="col-span-5">
+                        <input
+                          value={entry.represents}
+                          onChange={(e) =>
+                            handleUpdateColorRow(entry.id, { represents: e.target.value })
+                          }
+                          placeholder="Describe what this wire color represents..."
+                          className="w-full bg-cad-bg border border-cad-border rounded px-2 py-1 text-slate-100"
+                        />
+                      </div>
+
+                      <div className="col-span-1 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteColorRow(entry.id)}
+                          className="p-1 text-slate-400 hover:text-red-400 transition"
+                          title="Delete color rule"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                  {wireColorScheme.entries.length === 0 && (
+                    <div className="p-4 text-center text-slate-500">
+                      No wire color rules defined. Click &ldquo;Add Color Rule&rdquo; or select a preset above.
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

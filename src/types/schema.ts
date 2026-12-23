@@ -1,3 +1,5 @@
+import { createWireColorScheme } from '../data/wireColorPresets';
+
 export type StandardType = 'IEC' | 'NFPA';
 export type SheetSize = 'A4' | 'A3' | 'A2';
 export type PageType = 'MultiLine' | 'SingleLine' | 'PanelLayout' | 'Report';
@@ -53,6 +55,26 @@ export interface ProjectSettings {
   wireNumberFormat: string;
   primaryLanguage: string;
   secondaryLanguage?: string;
+}
+
+export interface WireColorCodeEntry {
+  id: string;
+  netPattern: string;
+  colorName: string;
+  hex: string;
+  stripeHex?: string;
+  represents: string;
+}
+
+export type WireColorStandardPresetId =
+  | 'INDIA_RYB'
+  | 'BIS_IS11353_IEC'
+  | 'IEC_60204_1'
+  | 'CUSTOM';
+
+export interface WireColorStandardPreset {
+  preset: WireColorStandardPresetId;
+  entries: WireColorCodeEntry[];
 }
 
 export interface ProjectRevisionEntry {
@@ -216,6 +238,7 @@ export interface Wire {
   netName: string;
   wireNumber: string;
   color: string;
+  stripeHex?: string;
   gauge: string;
   points: WirePoint[];
   startConnection: WireEndpoint;
@@ -402,6 +425,7 @@ export interface Project {
   reviewComments?: ReviewComment[];
   panelPlacements?: PanelPlacement[];
   panels?: PanelDefinition[];
+  wireColorScheme?: WireColorStandardPreset;
 }
 
 export const CURRENT_SCHEMA_VERSION = 2;
@@ -531,6 +555,10 @@ export function migrateProject(raw: unknown): Project {
             approvalState: 'Draft',
           },
         ],
+    wireColorScheme:
+      isPlainRecord(p.wireColorScheme) && Array.isArray(p.wireColorScheme.entries)
+        ? (p.wireColorScheme as unknown as WireColorStandardPreset)
+        : createWireColorScheme('INDIA_RYB'),
   };
 }
 
