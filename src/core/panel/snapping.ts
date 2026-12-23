@@ -16,10 +16,12 @@ export function snapToDinRail(
   widthMm: number,
   heightMm: number,
   rails: PanelRail[],
-  thresholdMm = 20
+  thresholdMm = 20,
+  railClipOffsetMm?: number
 ): { xMm: number; yMm: number; snappedRailId?: string } {
+  const clipOffsetY = railClipOffsetMm !== undefined && railClipOffsetMm > 0 ? railClipOffsetMm : heightMm / 2;
   const centerX = xMm + widthMm / 2;
-  const centerY = yMm + heightMm / 2;
+  const centerY = yMm + clipOffsetY;
 
   let bestRail: PanelRail | null = null;
   let bestDist = Infinity;
@@ -57,7 +59,7 @@ export function snapToDinRail(
     const clampedX = Math.max(bestRail.xMm, Math.min(xMm, maxX));
     return {
       xMm: clampedX,
-      yMm: bestRail.yMm - heightMm / 2,
+      yMm: bestRail.yMm - clipOffsetY,
       snappedRailId: bestRail.id,
     };
   }
@@ -76,6 +78,7 @@ export interface PackRailItem {
   partNumber: string;
   widthMm: number;
   heightMm: number;
+  railClipOffsetMm?: number;
   clearanceMm?: { top: number; bottom: number; left: number; right: number };
 }
 
@@ -91,12 +94,16 @@ export function packComponentsOnRail(
     for (const item of items) {
       const leftClr = item.clearanceMm?.left ?? 0;
       const rightClr = item.clearanceMm?.right ?? 0;
+      const clipY =
+        item.railClipOffsetMm !== undefined && item.railClipOffsetMm > 0
+          ? item.railClipOffsetMm
+          : item.heightMm / 2;
       cursorX += leftClr;
       result.push({
         deviceTag: item.deviceTag,
         partNumber: item.partNumber,
         xMm: cursorX,
-        yMm: rail.yMm - item.heightMm / 2,
+        yMm: rail.yMm - clipY,
         widthMm: item.widthMm,
         heightMm: item.heightMm,
         rotation: 0,
@@ -209,4 +216,103 @@ export function validatePanelPlacement(
   }
 
   return { outOfBounds, overlapsComponent, hitsLockedArea, warnings };
+}
+
+/**
+ * Snaps a component flush to a nearby neighbor's left/right edge (within 4 mm by default)
+ * when they occupy a similar horizontal row.
+ */
+export function snapToNeighborEdge(
+  xMm: number,
+  yMm: number,
+  widthMm: number,
+  heightMm: number,
+  compId: string,
+  others: PlacedPanelComponent[],
+  thresholdMm = 4
+): number {
+  let snappedX = xMm;
+  let bestDist = thresholdMm + 0.001;
+
+  for (const other of others) {
+    if (other.id === compId) continue;
+    const yOverlap = yMm < other.yMm + other.heightMm && yMm + heightMm > other.yMm;
+    if (!yOverlap) continue;
+
+    // Snap left edge of dragged comp to right edge of neighbor
+    const distLeftToRight = Math.abs(xMm - (other.xMm + other.widthMm));
+    if (distLeftToRight < bestDist) {
+      bestDist = distLeftToRight;
+      snappedX = other.xMm + other.widthMm;
+    }
+
+    // Snap right edge of dragged comp to left edge of neighbor
+    const distRightToLeft = Math.abs(xMm + widthMm - other.xMm);
+    if (distRightToLeft < bestDist) {
+      bestDist = distRightToLeft;
+      snappedX = other.xMm - widthMm;
+    }
+  }
+
+  return snappedX;
+}
+
+export type PanelAlignMode =
+  | 'left'
+  | 'centerX'
+  | 'right'
+  | 'top'
+  | 'centerY'
+  | 'bottom'
+  | 'distributeX';
+
+export function alignComponents(
+  components: PlacedPanelComponent[],
+  selectedIds: string[],
+  mode: PanelAlignMode
+): PlacedPanelComponent[] {
+  const selSet = new Set(selectedIds);
+  const targets = components.filter((c) => selSet.has(c.id));
+  if (targets.length < 2) return components;
+
+  const minX = Math.min(...targets.map((c) => c.xMm));
+  const maxX = Math.max(...targets.map((c) => c.xMm + c.widthMm));
+  const minY = Math.min(...targets.map((c) => c.yMm));
+  const maxY = Math.max(...targets.map((c) => c.yMm + c.heightMm));
+  const midX = (minX + maxX) / 2;
+  const midY = (minY + maxY) / 2;
+
+  if (mode === 'distributeX' && targets.length >= 3) {
+    const sorted = [...targets].sort((a, b) => a.xMm - b.xMm);
+    const totalW = sorted.reduce((s, c) => s + c.widthMm, 0);
+    const span = maxX - minX;
+    const gap = (span - totalW) / (sorted.length - 1);
+    const posMap = new Map<string, number>();
+    let curX = minX;
+    for (const c of sorted) {
+      posMap.set(c.id, Math.round(curX));
+      curX += c.widthMm + gap;
+    }
+    return components.map((c) => (posMap.has(c.id) ? { ...c, xMm: posMap.get(c.id)! } : c));
+  }
+
+  return components.map((c) => {
+    if (!selSet.has(c.id)) return c;
+    switch (mode) {
+      case 'left':
+        return { ...c, xMm: minX };
+      case 'centerX':
+        return { ...c, xMm: Math.round(midX - c.widthMm / 2) };
+      case 'right':
+        return { ...c, xMm: maxX - c.widthMm };
+      case 'top':
+        return { ...c, yMm: minY };
+      case 'centerY':
+        return { ...c, yMm: Math.round(midY - c.heightMm / 2) };
+      case 'bottom':
+        return { ...c, yMm: maxY - c.heightMm };
+      default:
+        return c;
+    }
+  });
 }

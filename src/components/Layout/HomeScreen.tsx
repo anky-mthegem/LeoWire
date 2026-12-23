@@ -43,8 +43,8 @@ export const HomeScreen: React.FC = () => {
   };
 
   return (
-    <div className="flex-1 bg-cad-bg overflow-y-auto flex items-center justify-center p-6">
-      <div className="w-full max-w-4xl space-y-8">
+    <div className="flex-1 min-h-0 bg-cad-bg overflow-y-auto flex justify-center items-start p-6 sm:p-8">
+      <div className="w-full max-w-4xl space-y-6 my-auto">
         {/* Header */}
         <div className="flex items-center gap-4 border-b border-cad-border pb-6">
           <img

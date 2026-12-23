@@ -5,6 +5,7 @@ import {
   InterruptionPoint,
   MacroRepresentationType,
   migrateProject,
+  PanelCutout,
   PanelDefinition,
   PanelDimension,
   PanelDuct,
@@ -34,6 +35,7 @@ import {
 import { createMacroFromSelection as buildMacroFromSelection } from '../core/macros/createMacro';
 import { parseLeopart } from '../core/exporters/leopart';
 import { parseEplanMacroXml } from '../core/importers/eplanMacro';
+import { alignComponents, PanelAlignMode } from '../core/panel/snapping';
 import {
   getAllSymbolWorldPins,
   isPointOnSegment,
@@ -109,6 +111,7 @@ export interface ProjectState {
   project: Project | null;
   currentFilePath?: string;
   activePageId: string;
+  closedTabIds: string[];
   activeTool: ActiveTool;
   pendingSymbolDefId: string | null;
   pendingPartOverride: { partNumber: string; technicalData?: string } | null;
@@ -164,6 +167,7 @@ export interface ProjectState {
 
   // Navigation & UI
   setActivePage: (pageId: string) => void;
+  closePageTab: (pageId: string) => void;
   setActiveTool: (tool: ActiveTool) => void;
   setPendingSymbol: (
     symbolDefId: string | null,
@@ -280,6 +284,10 @@ export interface ProjectState {
   deletePanelDuct: (panelId: string, ductId: string) => void;
   addLockedArea: (panelId: string, area: Omit<PanelLockedArea, 'id'>) => void;
   deleteLockedArea: (panelId: string, areaId: string) => void;
+  addPanelCutout: (panelId: string, cutout: Omit<PanelCutout, 'id'>) => void;
+  updatePanelCutout: (panelId: string, cutoutId: string, patch: Partial<PanelCutout>) => void;
+  deletePanelCutout: (panelId: string, cutoutId: string) => void;
+  alignPanelComponents: (panelId: string, compIds: string[], mode: PanelAlignMode) => void;
   placeComponentOnPanel: (panelId: string, comp: Omit<PlacedPanelComponent, 'id'>) => void;
   placeMultipleComponentsOnPanel: (panelId: string, comps: Omit<PlacedPanelComponent, 'id'>[]) => void;
   movePanelComponent: (
@@ -308,6 +316,7 @@ export const useProjectStore = create<ProjectState>()(
       project: null as Project | null,
       currentFilePath: undefined,
       activePageId: '',
+      closedTabIds: [],
       activePanelId: '',
       activeTool: 'select',
       pendingSymbolDefId: null,
@@ -433,7 +442,27 @@ export const useProjectStore = create<ProjectState>()(
           };
         }),
 
-      setActivePage: (pageId) => set({ activePageId: pageId, selectedIds: [] }),
+      setActivePage: (pageId) =>
+        set((s) => ({
+          activePageId: pageId,
+          closedTabIds: s.closedTabIds.filter((id) => id !== pageId),
+          selectedIds: [],
+        })),
+      closePageTab: (pageId) =>
+        set((s) => {
+          if (!s.project) return s;
+          const nextClosed = s.closedTabIds.includes(pageId)
+            ? s.closedTabIds
+            : [...s.closedTabIds, pageId];
+          const openPages = s.project.pages.filter((p) => !nextClosed.includes(p.id));
+          if (openPages.length === 0) return s;
+          return {
+            closedTabIds: nextClosed,
+            activePageId:
+              s.activePageId === pageId ? openPages[0].id : s.activePageId,
+            selectedIds: [],
+          };
+        }),
       setActiveTool: (tool) =>
         set({
           activeTool: tool,
@@ -1448,14 +1477,24 @@ export const useProjectStore = create<ProjectState>()(
           return {
             project: {
               ...s.project,
-              panels: (s.project.panels || []).map((pnl) =>
-                pnl.id === panelId
-                  ? {
-                      ...pnl,
-                      rails: pnl.rails.map((r) => (r.id === railId ? { ...r, ...patch } : r)),
-                    }
-                  : pnl
-              ),
+              panels: (s.project.panels || []).map((pnl) => {
+                if (pnl.id !== panelId) return pnl;
+                const oldRail = pnl.rails.find((r) => r.id === railId);
+                const dx = oldRail && patch.xMm !== undefined ? patch.xMm - oldRail.xMm : 0;
+                const dy = oldRail && patch.yMm !== undefined ? patch.yMm - oldRail.yMm : 0;
+                return {
+                  ...pnl,
+                  rails: pnl.rails.map((r) => (r.id === railId ? { ...r, ...patch } : r)),
+                  placedComponents:
+                    dx !== 0 || dy !== 0
+                      ? pnl.placedComponents.map((c) =>
+                          c.snappedRailId === railId
+                            ? { ...c, xMm: c.xMm + dx, yMm: c.yMm + dy }
+                            : c
+                        )
+                      : pnl.placedComponents,
+                };
+              }),
               updatedAt: new Date().toISOString(),
             },
           };
@@ -1553,6 +1592,82 @@ export const useProjectStore = create<ProjectState>()(
               panels: (s.project.panels || []).map((pnl) =>
                 pnl.id === panelId
                   ? { ...pnl, lockedAreas: pnl.lockedAreas.filter((a) => a.id !== areaId) }
+                  : pnl
+              ),
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      addPanelCutout: (panelId, cutout) =>
+        set((s) => {
+          if (!s.project) return s;
+          const newCutout: PanelCutout = { ...cutout, id: uid('cut') };
+          return {
+            project: {
+              ...s.project,
+              panels: (s.project.panels || []).map((pnl) =>
+                pnl.id === panelId
+                  ? { ...pnl, cutouts: [...(pnl.cutouts || []), newCutout] }
+                  : pnl
+              ),
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      updatePanelCutout: (panelId, cutoutId, patch) =>
+        set((s) => {
+          if (!s.project) return s;
+          return {
+            project: {
+              ...s.project,
+              panels: (s.project.panels || []).map((pnl) =>
+                pnl.id === panelId
+                  ? {
+                      ...pnl,
+                      cutouts: (pnl.cutouts || []).map((c) =>
+                        c.id === cutoutId ? { ...c, ...patch } : c
+                      ),
+                    }
+                  : pnl
+              ),
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      deletePanelCutout: (panelId, cutoutId) =>
+        set((s) => {
+          if (!s.project) return s;
+          return {
+            project: {
+              ...s.project,
+              panels: (s.project.panels || []).map((pnl) =>
+                pnl.id === panelId
+                  ? {
+                      ...pnl,
+                      cutouts: (pnl.cutouts || []).filter((c) => c.id !== cutoutId),
+                    }
+                  : pnl
+              ),
+              updatedAt: new Date().toISOString(),
+            },
+          };
+        }),
+
+      alignPanelComponents: (panelId, compIds, mode) =>
+        set((s) => {
+          if (!s.project) return s;
+          return {
+            project: {
+              ...s.project,
+              panels: (s.project.panels || []).map((pnl) =>
+                pnl.id === panelId
+                  ? {
+                      ...pnl,
+                      placedComponents: alignComponents(pnl.placedComponents, compIds, mode),
+                    }
                   : pnl
               ),
               updatedAt: new Date().toISOString(),

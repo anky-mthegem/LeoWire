@@ -6,6 +6,7 @@ import {
   MessageSquare,
   Plus,
   Table2,
+  X,
 } from 'lucide-react';
 import { useProjectStore } from '../../store/useProjectStore';
 import { WorkspaceMode } from '../../types/schema';
@@ -20,28 +21,39 @@ export const PageTabsBar: React.FC = () => {
   const {
     project,
     activePageId,
+    closedTabIds,
     workspace,
     setActivePage,
+    closePageTab,
     setWorkspace,
     addPage,
   } = useProjectStore();
 
   if (!project) return null;
 
+  const openPages = project.pages.filter((p) => !closedTabIds.includes(p.id));
+  const visiblePages = openPages.length > 0 ? openPages : project.pages.slice(0, 1);
+
   return (
     <div className="h-8 bg-cad-panel border-b border-cad-border px-2 flex items-center justify-between gap-2 shrink-0">
       <div className="flex items-center gap-1 overflow-x-auto min-w-0 py-1">
-        {project.pages.map((page) => {
+        {visiblePages.map((page) => {
           const isActive = workspace === 'Schematic' && page.id === activePageId;
           return (
-            <button
+            <div
               key={page.id}
               onClick={() => {
                 setActivePage(page.id);
                 setWorkspace('Schematic');
               }}
+              onAuxClick={(e) => {
+                if (e.button === 1 && visiblePages.length > 1) {
+                  e.preventDefault();
+                  closePageTab(page.id);
+                }
+              }}
               title={`${page.higherLevelFunction}${page.mountingLocation}/${page.pageNumber} — ${page.title}`}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-t text-[11px] font-mono border-b-2 transition-colors shrink-0 ${
+              className={`group flex items-center gap-1.5 px-2.5 py-1 rounded-t text-[11px] font-mono border-b-2 transition-colors shrink-0 cursor-pointer ${
                 isActive
                   ? 'bg-cad-surface border-blue-500 text-slate-100 font-semibold'
                   : 'border-transparent text-slate-400 hover:bg-cad-hover hover:text-slate-200'
@@ -58,7 +70,20 @@ export const PageTabsBar: React.FC = () => {
                 {page.higherLevelFunction}
                 {page.mountingLocation}/{page.pageNumber} — {page.title}
               </span>
-            </button>
+              {visiblePages.length > 1 && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    closePageTab(page.id);
+                  }}
+                  title="Close Tab"
+                  className="ml-0.5 p-0.5 rounded opacity-60 group-hover:opacity-100 hover:bg-cad-bg text-slate-400 hover:text-red-400"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              )}
+            </div>
           );
         })}
 

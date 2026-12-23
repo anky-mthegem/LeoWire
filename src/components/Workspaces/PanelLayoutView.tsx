@@ -27,15 +27,25 @@ import { PanelDefinition, PlacedPanelComponent } from '../../types/schema';
 import { derivePanelBOM, PanelBOMItem, PanelBOMStatus } from '../../core/panel/bomSync';
 import {
   packComponentsOnRail,
+  PanelAlignMode,
   snapToDinRail,
   snapToGridMm,
+  snapToNeighborEdge,
   validatePanelPlacement,
 } from '../../core/panel/snapping';
+import { checkPanelRules } from '../../core/panel/checks';
+import { estimatePanelDuctFill } from '../../core/panel/ductFill';
+import {
+  buildPanelPDFBytes,
+  formatPanelSVG,
+  generateCutoutListCSV,
+  generatePanelCutoutDXF,
+} from '../../core/panel/manufacturing';
 import { generatePanelLegendRows } from '../../core/panel/legend';
 import { formatCutListCSV, generatePanelCutList } from '../../core/panel/cutList';
 import { PanelModal } from '../Panels/PanelModal';
 
-type PanelTool = 'select' | 'rail' | 'duct' | 'locked' | 'dimension';
+type PanelTool = 'select' | 'rail' | 'duct' | 'locked' | 'cutout_rect' | 'cutout_circle' | 'dimension';
 
 const RULER_MARGIN = 36;
 
@@ -55,6 +65,10 @@ export const PanelLayoutView: React.FC = () => {
     deletePanelDuct,
     addLockedArea,
     deleteLockedArea,
+    addPanelCutout,
+    updatePanelCutout,
+    deletePanelCutout,
+    alignPanelComponents,
     placeComponentOnPanel,
     placeMultipleComponentsOnPanel,
     movePanelComponent,
@@ -75,9 +89,10 @@ export const PanelLayoutView: React.FC = () => {
   const [hoverMm, setHoverMm] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [dimStartMm, setDimStartMm] = useState<{ x: number; y: number } | null>(null);
   const [selectedItem, setSelectedItem] = useState<{
-    kind: 'comp' | 'rail' | 'duct' | 'locked' | 'dim';
+    kind: 'comp' | 'rail' | 'duct' | 'locked' | 'cutout' | 'dim';
     id: string;
   } | null>(null);
+  const [multiCompIds, setMultiCompIds] = useState<string[]>([]);
 
   const [panelModalOpen, setPanelModalOpen] = useState(false);
   const [editingPanel, setEditingPanel] = useState<PanelDefinition | null>(null);
@@ -110,6 +125,16 @@ export const PanelLayoutView: React.FC = () => {
 
   const legendRows = useMemo(
     () => (activePanel && project ? generatePanelLegendRows(activePanel, project.partsDatabase) : []),
+    [activePanel, project]
+  );
+
+  const panelIssues = useMemo(
+    () => (activePanel && project ? checkPanelRules(activePanel, project.partsDatabase) : []),
+    [activePanel, project]
+  );
+
+  const ductFillReport = useMemo(
+    () => (activePanel && project ? estimatePanelDuctFill(activePanel, project) : null),
     [activePanel, project]
   );
 
@@ -162,18 +187,45 @@ export const PanelLayoutView: React.FC = () => {
     setSelectedBomKeys(new Set());
   };
 
+  const handleExportText = async (defaultName: string, ext: string, label: string, content: string) => {
+    if (window.leowireAPI) {
+      await window.leowireAPI.saveText({
+        defaultName,
+        filters: [{ name: label, extensions: [ext] }],
+        content,
+      });
+    } else {
+      const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = defaultName;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+  };
+
   const handleExportCutList = async () => {
     const rows = generatePanelCutList(panels);
     const csv = formatCutListCSV(rows);
     const defaultName = `${project.name.replace(/[^a-z0-9_-]/gi, '_')}_PanelCutList.csv`;
+    await handleExportText(defaultName, 'csv', 'CSV File', csv);
+  };
+
+  const handleExportPanelPDF = async () => {
+    if (!activePanel) return;
+    const bytes = buildPanelPDFBytes(activePanel, project.partsDatabase);
+    const defaultName = `${activePanel.mountingLocation}_${activePanel.name.replace(/[^a-z0-9_-]/gi, '_')}.pdf`;
     if (window.leowireAPI) {
-      await window.leowireAPI.saveText({
+      let binary = '';
+      for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+      await window.leowireAPI.saveBinary({
         defaultName,
-        filters: [{ name: 'CSV File', extensions: ['csv'] }],
-        content: csv,
+        filters: [{ name: 'PDF Document', extensions: ['pdf'] }],
+        base64: btoa(binary),
       });
     } else {
-      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+      const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -189,8 +241,10 @@ export const PanelLayoutView: React.FC = () => {
     if (selectedItem.kind === 'rail') deletePanelRail(activePanel.id, selectedItem.id);
     if (selectedItem.kind === 'duct') deletePanelDuct(activePanel.id, selectedItem.id);
     if (selectedItem.kind === 'locked') deleteLockedArea(activePanel.id, selectedItem.id);
+    if (selectedItem.kind === 'cutout') deletePanelCutout(activePanel.id, selectedItem.id);
     if (selectedItem.kind === 'dim') deletePanelDimension(activePanel.id, selectedItem.id);
     setSelectedItem(null);
+    setMultiCompIds([]);
   };
 
   const handleStageMouseMove = () => {
@@ -216,7 +270,10 @@ export const PanelLayoutView: React.FC = () => {
     const yMm = Math.max(0, Math.min(rawY, activePanel.heightMm));
 
     if (tool === 'select') {
-      if (e.target === stage) setSelectedItem(null);
+      if (e.target === stage) {
+        setSelectedItem(null);
+        setMultiCompIds([]);
+      }
       return;
     }
 
@@ -253,6 +310,33 @@ export const PanelLayoutView: React.FC = () => {
         yMm: Math.min(yMm, Math.max(0, activePanel.heightMm - 80)),
         widthMm: 120,
         heightMm: 80,
+      });
+      setTool('select');
+      return;
+    }
+
+    if (tool === 'cutout_rect') {
+      addPanelCutout(activePanel.id, {
+        shape: 'rect',
+        label: 'HMI / Meter Cutout',
+        xMm: Math.min(xMm, Math.max(0, activePanel.widthMm - 92)),
+        yMm: Math.min(yMm, Math.max(0, activePanel.heightMm - 92)),
+        widthMm: 92,
+        heightMm: 92,
+      });
+      setTool('select');
+      return;
+    }
+
+    if (tool === 'cutout_circle') {
+      addPanelCutout(activePanel.id, {
+        shape: 'circle',
+        label: '22.5mm Pushbutton Hole',
+        xMm: Math.min(xMm, Math.max(0, activePanel.widthMm - 23)),
+        yMm: Math.min(yMm, Math.max(0, activePanel.heightMm - 23)),
+        widthMm: 23,
+        heightMm: 23,
+        diameterMm: 22.5,
       });
       setTool('select');
       return;
@@ -453,6 +537,8 @@ export const PanelLayoutView: React.FC = () => {
                 { id: 'rail', label: '+ DIN Rail', icon: <Minus className="w-3.5 h-3.5" /> },
                 { id: 'duct', label: '+ Duct', icon: <Hash className="w-3.5 h-3.5" /> },
                 { id: 'locked', label: '+ Keep-Out', icon: <Lock className="w-3.5 h-3.5" /> },
+                { id: 'cutout_rect', label: '+ Rect Cutout', icon: <Layers className="w-3.5 h-3.5" /> },
+                { id: 'cutout_circle', label: '+ Hole', icon: <CircleIcon className="w-3.5 h-3.5" /> },
                 { id: 'dimension', label: '+ Dim', icon: <Ruler className="w-3.5 h-3.5" /> },
               ] as { id: PanelTool; label: string; icon: React.ReactNode }[]
             ).map((t) => (
@@ -547,8 +633,140 @@ export const PanelLayoutView: React.FC = () => {
             className="flex items-center gap-1 px-2 py-1 rounded bg-cad-surface hover:bg-cad-hover border border-cad-border text-slate-300"
           >
             <Download className="w-3 h-3" />
-            <span>Cut List CSV</span>
+            <span>Cut List</span>
           </button>
+
+          <button
+            onClick={() =>
+              handleExportText(
+                `${activePanel.mountingLocation}_Cutouts.csv`,
+                'csv',
+                'CSV File',
+                generateCutoutListCSV(activePanel)
+              )
+            }
+            title="Export Cutout & Drilling Coordinates (CSV)"
+            className="px-2 py-1 rounded bg-cad-surface hover:bg-cad-hover border border-cad-border text-slate-300"
+          >
+            Cutouts CSV
+          </button>
+
+          <button
+            onClick={() =>
+              handleExportText(
+                `${activePanel.mountingLocation}_Drilling.dxf`,
+                'dxf',
+                'AutoCAD DXF',
+                generatePanelCutoutDXF(activePanel)
+              )
+            }
+            title="Export Panel Drilling & Cutouts (DXF)"
+            className="px-2 py-1 rounded bg-cad-surface hover:bg-cad-hover border border-cad-border text-slate-300"
+          >
+            DXF
+          </button>
+
+          <button
+            onClick={() =>
+              handleExportText(
+                `${activePanel.mountingLocation}_Panel.svg`,
+                'svg',
+                'SVG Image',
+                formatPanelSVG(activePanel, project.partsDatabase)
+              )
+            }
+            title="Export 2D Panel + Legend (SVG)"
+            className="px-2 py-1 rounded bg-cad-surface hover:bg-cad-hover border border-cad-border text-slate-300"
+          >
+            SVG
+          </button>
+
+          <button
+            onClick={handleExportPanelPDF}
+            title="Export 2D Panel + Legend (PDF)"
+            className="px-2 py-1 rounded bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-blue-300"
+          >
+            Panel PDF
+          </button>
+
+          {multiCompIds.length >= 2 && (
+            <div className="flex items-center gap-0.5 pl-1 border-l border-cad-border">
+              {(
+                [
+                  ['left', 'L'],
+                  ['centerX', 'CX'],
+                  ['right', 'R'],
+                  ['top', 'T'],
+                  ['distributeX', 'Dist'],
+                ] as [PanelAlignMode, string][]
+              ).map(([mode, lbl]) => (
+                <button
+                  key={mode}
+                  onClick={() => alignPanelComponents(activePanel.id, multiCompIds, mode)}
+                  title={`Align ${lbl}`}
+                  className="px-1.5 py-0.5 rounded bg-cyan-600/20 hover:bg-cyan-600/30 border border-cyan-500/40 text-cyan-300 text-[10px]"
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Tier-2: Panel EMC / Clearance Rules & Duct Fill % */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="bg-cad-panel border border-cad-border rounded-lg p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between font-semibold text-slate-200">
+                <span>Panel Layout &amp; EMC Checks</span>
+                <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${panelIssues.length === 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                  {panelIssues.length === 0 ? 'OK' : `${panelIssues.length} issue(s)`}
+                </span>
+              </div>
+              {panelIssues.length === 0 ? (
+                <div className="text-[11px] text-slate-400">
+                  No boundary, overlap, keep-out, or EMC spacing issues detected.
+                </div>
+              ) : (
+                <ul className="space-y-1 max-h-28 overflow-y-auto text-[11px]">
+                  {panelIssues.map((iss) => (
+                    <li key={iss.id} className={iss.severity === 'error' ? 'text-red-400' : 'text-amber-300'}>
+                      • [{iss.code}] {iss.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="bg-cad-panel border border-cad-border rounded-lg p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between font-semibold text-slate-200">
+                <span>2D Duct Fill &amp; Wire Length Estimate</span>
+                <span className="font-mono text-[10px] text-cyan-400">
+                  Total: {((ductFillReport?.totalWireLengthMm || 0) / 1000).toFixed(2)} m
+                </span>
+              </div>
+              {!ductFillReport || ductFillReport.ducts.length === 0 ? (
+                <div className="text-[11px] text-slate-400">No wire ducts on this panel.</div>
+              ) : (
+                <div className="space-y-1.5 max-h-28 overflow-y-auto">
+                  {ductFillReport.ducts.map((d) => (
+                    <div key={d.ductId} className="space-y-0.5 text-[11px]">
+                      <div className="flex justify-between font-mono text-slate-300">
+                        <span>{d.label}</span>
+                        <span className={d.fillPercent > 70 ? 'text-red-400' : 'text-emerald-400'}>
+                          {d.fillPercent}% ({d.wireCount} wires)
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-cad-bg rounded overflow-hidden">
+                        <div
+                          className={`h-full ${d.fillPercent > 70 ? 'bg-red-500' : 'bg-cyan-500'}`}
+                          style={{ width: `${Math.min(100, d.fillPercent)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -860,9 +1078,66 @@ export const PanelLayoutView: React.FC = () => {
                   );
                 })}
 
+                {/* Cutouts (Rect & Circle Holes) */}
+                {(activePanel.cutouts || []).map((cut) => {
+                  const isSel = selectedItem?.kind === 'cutout' && selectedItem.id === cut.id;
+                  const cxPx = RULER_MARGIN + toPx(cut.xMm);
+                  const cyPx = RULER_MARGIN + toPx(cut.yMm);
+                  const dia = cut.diameterMm || cut.widthMm;
+                  const cwPx = toPx(cut.shape === 'circle' ? dia : cut.widthMm);
+                  const chPx = toPx(cut.shape === 'circle' ? dia : cut.heightMm);
+                  return (
+                    <Group
+                      key={cut.id}
+                      x={cxPx}
+                      y={cyPx}
+                      draggable={tool === 'select'}
+                      onClick={(e) => {
+                        e.cancelBubble = true;
+                        setSelectedItem({ kind: 'cutout', id: cut.id });
+                      }}
+                      onDragEnd={(e) => {
+                        const nx = Math.max(0, snapToGridMm(toMm(e.target.x() - RULER_MARGIN), activePanel.gridMm));
+                        const ny = Math.max(0, snapToGridMm(toMm(e.target.y() - RULER_MARGIN), activePanel.gridMm));
+                        e.target.position({ x: RULER_MARGIN + toPx(nx), y: RULER_MARGIN + toPx(ny) });
+                        updatePanelCutout(activePanel.id, cut.id, { xMm: nx, yMm: ny });
+                      }}
+                    >
+                      {cut.shape === 'circle' ? (
+                        <Circle
+                          x={cwPx / 2}
+                          y={cwPx / 2}
+                          radius={Math.max(4, cwPx / 2)}
+                          stroke={isSel ? '#22d3ee' : '#f43f5e'}
+                          strokeWidth={isSel ? 2 : 1.4}
+                          dash={[4, 2]}
+                        />
+                      ) : (
+                        <Rect
+                          width={cwPx}
+                          height={chPx}
+                          stroke={isSel ? '#22d3ee' : '#f43f5e'}
+                          strokeWidth={isSel ? 2 : 1.4}
+                          dash={[4, 2]}
+                        />
+                      )}
+                      <Text
+                        x={2}
+                        y={-11}
+                        text={cut.label}
+                        fontSize={8}
+                        fontFamily="JetBrains Mono, monospace"
+                        fill={isSel ? '#22d3ee' : '#fda4af'}
+                      />
+                    </Group>
+                  );
+                })}
+
                 {/* Placed Components */}
                 {activePanel.placedComponents.map((comp: PlacedPanelComponent) => {
-                  const isSel = selectedItem?.kind === 'comp' && selectedItem.id === comp.id;
+                  const isSel =
+                    (selectedItem?.kind === 'comp' && selectedItem.id === comp.id) ||
+                    multiCompIds.includes(comp.id);
                   const validation = validatePanelPlacement(comp, activePanel, project.partsDatabase);
                   const hasWarning = validation.warnings.length > 0;
                   const part = partMap.get(comp.partNumber);
@@ -882,6 +1157,13 @@ export const PanelLayoutView: React.FC = () => {
                       onClick={(e) => {
                         e.cancelBubble = true;
                         setSelectedItem({ kind: 'comp', id: comp.id });
+                        if (e.evt.shiftKey) {
+                          setMultiCompIds((prev) =>
+                            prev.includes(comp.id) ? prev.filter((id) => id !== comp.id) : [...prev, comp.id]
+                          );
+                        } else {
+                          setMultiCompIds([comp.id]);
+                        }
                       }}
                       onDragEnd={(e) => {
                         const rawXMm = toMm(e.target.x() - RULER_MARGIN);
@@ -892,14 +1174,25 @@ export const PanelLayoutView: React.FC = () => {
                           comp.widthMm,
                           comp.heightMm,
                           activePanel.rails,
-                          20
+                          20,
+                          part?.railClipOffsetMm
                         );
-                        const finalX = snapped.snappedRailId
+                        const baseX = snapped.snappedRailId
                           ? snapped.xMm
                           : snapToGridMm(snapped.xMm, activePanel.gridMm);
                         const finalY = snapped.snappedRailId
                           ? snapped.yMm
                           : snapToGridMm(snapped.yMm, activePanel.gridMm);
+                        // 4mm flush neighbor edge snap
+                        const finalX = snapToNeighborEdge(
+                          baseX,
+                          finalY,
+                          comp.widthMm,
+                          comp.heightMm,
+                          comp.id,
+                          activePanel.placedComponents,
+                          4
+                        );
 
                         e.target.position({
                           x: RULER_MARGIN + toPx(finalX),
@@ -1105,6 +1398,62 @@ export const PanelLayoutView: React.FC = () => {
               </div>
             </div>
           )}
+
+          {/* Tier-2: Panel EMC / Clearance Rules & Duct Fill % */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+            <div className="bg-cad-panel border border-cad-border rounded-lg p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between font-semibold text-slate-200">
+                <span>Panel Layout &amp; EMC Checks</span>
+                <span className={`font-mono text-[10px] px-1.5 py-0.5 rounded ${panelIssues.length === 0 ? 'bg-emerald-500/20 text-emerald-300' : 'bg-amber-500/20 text-amber-300'}`}>
+                  {panelIssues.length === 0 ? 'OK' : `${panelIssues.length} issue(s)`}
+                </span>
+              </div>
+              {panelIssues.length === 0 ? (
+                <div className="text-[11px] text-slate-400">
+                  No boundary, overlap, keep-out, or EMC spacing issues detected.
+                </div>
+              ) : (
+                <ul className="space-y-1 max-h-28 overflow-y-auto text-[11px]">
+                  {panelIssues.map((iss) => (
+                    <li key={iss.id} className={iss.severity === 'error' ? 'text-red-400' : 'text-amber-300'}>
+                      • [{iss.code}] {iss.message}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="bg-cad-panel border border-cad-border rounded-lg p-3 space-y-2 text-xs">
+              <div className="flex items-center justify-between font-semibold text-slate-200">
+                <span>2D Duct Fill &amp; Wire Length Estimate</span>
+                <span className="font-mono text-[10px] text-cyan-400">
+                  Total: {((ductFillReport?.totalWireLengthMm || 0) / 1000).toFixed(2)} m
+                </span>
+              </div>
+              {!ductFillReport || ductFillReport.ducts.length === 0 ? (
+                <div className="text-[11px] text-slate-400">No wire ducts on this panel.</div>
+              ) : (
+                <div className="space-y-1.5 max-h-28 overflow-y-auto">
+                  {ductFillReport.ducts.map((d) => (
+                    <div key={d.ductId} className="space-y-0.5 text-[11px]">
+                      <div className="flex justify-between font-mono text-slate-300">
+                        <span>{d.label}</span>
+                        <span className={d.fillPercent > 70 ? 'text-red-400' : 'text-emerald-400'}>
+                          {d.fillPercent}% ({d.wireCount} wires)
+                        </span>
+                      </div>
+                      <div className="h-1.5 bg-cad-bg rounded overflow-hidden">
+                        <div
+                          className={`h-full ${d.fillPercent > 70 ? 'bg-red-500' : 'bg-cyan-500'}`}
+                          style={{ width: `${Math.min(100, d.fillPercent)}%` }}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* Right Split Panel: Selected Item Inspector + Live 2D Panel BOM Window */}
@@ -1122,6 +1471,110 @@ export const PanelLayoutView: React.FC = () => {
               selectedItem?.kind === 'comp'
                 ? activePanel.placedComponents.find((c) => c.id === selectedItem.id)
                 : undefined;
+            const selCutout =
+              selectedItem?.kind === 'cutout'
+                ? (activePanel.cutouts || []).find((c) => c.id === selectedItem.id)
+                : undefined;
+
+            if (selCutout) {
+              return (
+                <div className="p-3 border-b border-cad-border bg-cad-surface/50 space-y-2 text-[11px]">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-rose-400">Cutout Properties</span>
+                    <button
+                      onClick={handleDeleteSelected}
+                      className="px-2 py-0.5 rounded bg-red-500/15 hover:bg-red-500/25 text-red-400 text-[10px]"
+                    >
+                      Delete
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="space-y-0.5 col-span-2">
+                      <span className="text-[10px] text-slate-400">Label</span>
+                      <input
+                        value={selCutout.label}
+                        onChange={(e) =>
+                          updatePanelCutout(activePanel.id, selCutout.id, { label: e.target.value })
+                        }
+                        className="w-full bg-cad-bg border border-cad-border rounded px-1.5 py-1 text-slate-200"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <span className="text-[10px] text-slate-400">X (mm)</span>
+                      <input
+                        type="number"
+                        value={selCutout.xMm}
+                        onChange={(e) =>
+                          updatePanelCutout(activePanel.id, selCutout.id, { xMm: Number(e.target.value) })
+                        }
+                        className="w-full bg-cad-bg border border-cad-border rounded px-1.5 py-1 text-slate-200 font-mono"
+                      />
+                    </label>
+                    <label className="space-y-0.5">
+                      <span className="text-[10px] text-slate-400">Y (mm)</span>
+                      <input
+                        type="number"
+                        value={selCutout.yMm}
+                        onChange={(e) =>
+                          updatePanelCutout(activePanel.id, selCutout.id, { yMm: Number(e.target.value) })
+                        }
+                        className="w-full bg-cad-bg border border-cad-border rounded px-1.5 py-1 text-slate-200 font-mono"
+                      />
+                    </label>
+                    {selCutout.shape === 'circle' ? (
+                      <label className="space-y-0.5 col-span-2">
+                        <span className="text-[10px] text-slate-400">Diameter (mm)</span>
+                        <input
+                          type="number"
+                          min={5}
+                          value={selCutout.diameterMm || selCutout.widthMm}
+                          onChange={(e) => {
+                            const d = Math.max(5, Number(e.target.value) || 22.5);
+                            updatePanelCutout(activePanel.id, selCutout.id, {
+                              diameterMm: d,
+                              widthMm: d,
+                              heightMm: d,
+                            });
+                          }}
+                          className="w-full bg-cad-bg border border-cad-border rounded px-1.5 py-1 text-slate-200 font-mono"
+                        />
+                      </label>
+                    ) : (
+                      <>
+                        <label className="space-y-0.5">
+                          <span className="text-[10px] text-slate-400">Width (mm)</span>
+                          <input
+                            type="number"
+                            min={5}
+                            value={selCutout.widthMm}
+                            onChange={(e) =>
+                              updatePanelCutout(activePanel.id, selCutout.id, {
+                                widthMm: Math.max(5, Number(e.target.value) || 10),
+                              })
+                            }
+                            className="w-full bg-cad-bg border border-cad-border rounded px-1.5 py-1 text-slate-200 font-mono"
+                          />
+                        </label>
+                        <label className="space-y-0.5">
+                          <span className="text-[10px] text-slate-400">Height (mm)</span>
+                          <input
+                            type="number"
+                            min={5}
+                            value={selCutout.heightMm}
+                            onChange={(e) =>
+                              updatePanelCutout(activePanel.id, selCutout.id, {
+                                heightMm: Math.max(5, Number(e.target.value) || 10),
+                              })
+                            }
+                            className="w-full bg-cad-bg border border-cad-border rounded px-1.5 py-1 text-slate-200 font-mono"
+                          />
+                        </label>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            }
 
             if (selRail) {
               return (

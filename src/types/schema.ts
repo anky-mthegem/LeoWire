@@ -259,6 +259,8 @@ export interface SchematicPage {
   annotations: TextAnnotation[];
 }
 
+export type PanelCollisionClass = 'power' | 'drive' | 'control' | 'signal' | 'terminal';
+
 export interface PartRecord {
   partNumber: string;
   manufacturer: string;
@@ -272,6 +274,8 @@ export interface PartRecord {
   dimensionsMm?: { w: number; h: number; d: number };
   clearanceMm?: { top: number; bottom: number; left: number; right: number };
   mountType?: 'DIN' | 'Plate' | 'Door';
+  railClipOffsetMm?: number;
+  collisionClass?: PanelCollisionClass;
 }
 
 export type PanelType = 'Backplate' | 'Door' | 'SubPanel' | 'JunctionBox';
@@ -325,6 +329,17 @@ export interface PlacedPanelComponent {
   legendItemNo?: number;
 }
 
+export interface PanelCutout {
+  id: string;
+  shape: 'rect' | 'circle';
+  label: string;
+  xMm: number;
+  yMm: number;
+  widthMm: number;
+  heightMm: number;
+  diameterMm?: number;
+}
+
 export interface PanelDefinition {
   id: string;
   name: string;
@@ -338,6 +353,7 @@ export interface PanelDefinition {
   rails: PanelRail[];
   ducts: PanelDuct[];
   lockedAreas: PanelLockedArea[];
+  cutouts?: PanelCutout[];
   placedComponents: PlacedPanelComponent[];
   dimensions: PanelDimension[];
 }
@@ -467,7 +483,9 @@ export function migrateProject(raw: unknown): Project {
     pages: sanitizedPages,
     globalTags: Array.isArray(p.globalTags) ? p.globalTags : [],
     macros: Array.isArray(p.macros) ? p.macros : [],
-    panels: Array.isArray(p.panels) ? p.panels : [],
+    panels: Array.isArray(p.panels)
+      ? p.panels.map((pn) => ({ ...pn, cutouts: Array.isArray(pn.cutouts) ? pn.cutouts : [] }))
+      : [],
     reviewComments: Array.isArray(p.reviewComments) ? p.reviewComments : undefined,
     panelPlacements: Array.isArray(p.panelPlacements) ? p.panelPlacements : undefined,
     partsDatabase: (Array.isArray(p.partsDatabase) ? p.partsDatabase : []).map((part) => ({
