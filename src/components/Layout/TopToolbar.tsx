@@ -53,7 +53,7 @@ import { parseLeopage } from '../../core/exporters/leopage';
 import { CreatePartModal } from './CreatePartModal';
 import { safeParseJson, type Project, type SchematicPage, type WorkspaceMode } from '../../types/schema';
 
-type RibbonTabId = 'Home' | 'Insert' | 'ProjectData' | 'View' | 'Export';
+type RibbonTabId = 'Home' | 'Insert' | 'ProjectData' | 'View' | 'Export' | 'Help';
 
 const RibbonGroup: React.FC<{ label: string; children: React.ReactNode }> = ({
   label,
@@ -332,6 +332,7 @@ export const TopToolbar: React.FC = () => {
     { id: 'ProjectData', label: 'Project Data' },
     { id: 'View', label: 'View' },
     { id: 'Export', label: 'Export' },
+    { id: 'Help', label: 'Help' },
   ];
 
   return (
@@ -850,6 +851,47 @@ export const TopToolbar: React.FC = () => {
               />
             </RibbonGroup>
           )}
+
+          {ribbonTab === 'Help' && (
+            <>
+              <RibbonGroup label="Documentation">
+                <RibbonBtn
+                  label="User Manual (SOP)"
+                  title="Open User Manual / SOP in default browser (F1)"
+                  onClick={() => {
+                    if (window.leowireAPI?.openSOP) {
+                      void window.leowireAPI.openSOP();
+                    } else {
+                      window.open('./docs/sop/index.html', '_blank', 'noopener');
+                    }
+                  }}
+                  icon={<BookOpen className="w-4 h-4 text-cyan-400" />}
+                />
+              </RibbonGroup>
+
+              <RibbonGroup label="About">
+                <RibbonBtn
+                  label="About LeoWire"
+                  title="About LeoWire & Collaboration Credits"
+                  onClick={() => setAboutOpen(true)}
+                  icon={<Info className="w-4 h-4 text-amber-400" />}
+                />
+                <div className="flex items-center gap-2 px-2.5 py-1 rounded bg-cad-surface/70 border border-cad-border">
+                  <img
+                    src="./logo.png"
+                    alt="LeoWire"
+                    className="w-6 h-6 rounded object-contain shrink-0"
+                  />
+                  <div className="leading-tight">
+                    <div className="text-[11px] font-semibold text-amber-400">LeoWire</div>
+                    <div className="text-[10px] text-cyan-300">
+                      Collaboration by Aman and Mangesh
+                    </div>
+                  </div>
+                </div>
+              </RibbonGroup>
+            </>
+          )}
         </div>
       )}
 
@@ -868,7 +910,7 @@ export const TopToolbar: React.FC = () => {
               className="w-16 h-16 mx-auto rounded-xl object-contain"
             />
             <div>
-              <div className="font-mono font-bold text-lg text-amber-400">LeoWire v1.0.0</div>
+              <div className="font-mono font-bold text-lg text-amber-400">LeoWire v5.3.8</div>
               <div className="text-xs text-slate-400">
                 Electrical CAD &amp; Schematic Engineering Suite
               </div>

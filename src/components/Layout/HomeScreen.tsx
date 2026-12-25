@@ -56,9 +56,6 @@ export const HomeScreen: React.FC = () => {
             <h1 className="text-2xl font-bold text-slate-100 tracking-tight">
               LeoWire — Electrical CAD &amp; Schematic Engineering
             </h1>
-            <p className="text-sm text-cyan-400 font-medium mt-0.5">
-              Collaboration by Aman and Mangesh
-            </p>
             <p className="text-xs text-slate-400 mt-1">
               IEC 81346 / NFPA 79 schematic capture, 2D panel layout, BOM &amp; DXF/PDF engineering suite
             </p>

@@ -139,7 +139,7 @@ export interface ProjectState {
   workspace: WorkspaceMode;
   commandPaletteOpen: boolean;
   theme: 'dark' | 'light';
-  ribbonTab: 'Home' | 'Insert' | 'ProjectData' | 'View' | 'Export';
+  ribbonTab: 'Home' | 'Insert' | 'ProjectData' | 'View' | 'Export' | 'Help';
   ribbonCollapsed: boolean;
   fileBackstageOpen: boolean;
   leftPanelOpen: boolean;
@@ -157,7 +157,7 @@ export interface ProjectState {
   setActivePanel: (id: string) => void;
   setCommandPaletteOpen: (open: boolean) => void;
   toggleTheme: () => void;
-  setRibbonTab: (tab: 'Home' | 'Insert' | 'ProjectData' | 'View' | 'Export') => void;
+  setRibbonTab: (tab: 'Home' | 'Insert' | 'ProjectData' | 'View' | 'Export' | 'Help') => void;
   toggleRibbon: () => void;
   setFileBackstageOpen: (open: boolean) => void;
   toggleLeftPanel: () => void;
